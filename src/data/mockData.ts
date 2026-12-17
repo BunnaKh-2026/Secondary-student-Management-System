@@ -1,4 +1,5 @@
 import { SchoolInfo, Teacher, Classroom, Student, StudentScore, StudentAttendance, TeacherAttendance, HomeTeacherTask, PreStartConfig } from '../types';
+import { getSubjectCategoryKey, getStandardSubjectsForCategory, isSubjectExcludedForGrade } from './subjectLayouts';
 
 export const DEFAULT_SCHOOL_INFO: SchoolInfo = {
   schoolType: '',
@@ -259,17 +260,84 @@ export interface SystemState {
 }
 
 const STORAGE_KEY = 'secondary_school_management_state_prod_v6';
+const MOEYS_SUBJECTS_MIGRATION_KEY = 'moeys_subjects_std_2026_v1';
 
 export function getSystemState(): SystemState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      let classrooms: Classroom[] = parsed.classrooms || [];
+
+      if (localStorage.getItem(MOEYS_SUBJECTS_MIGRATION_KEY) !== 'done' && classrooms.length > 0) {
+        classrooms = classrooms.map(c => {
+          if (!c.preStartConfig?.subjects || c.preStartConfig.subjects.length === 0) return c;
+          const catKey = getSubjectCategoryKey(c.grade, c.classType);
+          const stdList = getStandardSubjectsForCategory(catKey);
+          const updatedSubjects = c.preStartConfig.subjects.map(sub => {
+            const matched = stdList.find(s => s.id === sub.id || s.name.trim() === sub.name.trim());
+            if (matched) {
+              return {
+                ...sub,
+                maxScore: matched.maxScore,
+                coefficient: matched.coefficient,
+                code: sub.code || matched.code,
+              };
+            }
+            const fallbackMax = sub.maxScore && sub.maxScore > 0 ? sub.maxScore : 50;
+            return {
+              ...sub,
+              maxScore: fallbackMax,
+              coefficient: parseFloat((fallbackMax / 50).toFixed(2)),
+            };
+          });
+          return {
+            ...c,
+            preStartConfig: {
+              ...c.preStartConfig,
+              subjects: updatedSubjects,
+            },
+          };
+        });
+        const migratedState: SystemState = {
+          schoolInfo: parsed.schoolInfo || DEFAULT_SCHOOL_INFO,
+          teachers: parsed.teachers || [],
+          classrooms,
+          preStartConfigs: parsed.preStartConfigs || {},
+          students: parsed.students || [],
+          studentScores: parsed.studentScores || [],
+          studentAttendance: parsed.studentAttendance || [],
+          teacherAttendance: parsed.teacherAttendance || [],
+          htTasks: parsed.htTasks || [],
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migratedState));
+        localStorage.setItem(MOEYS_SUBJECTS_MIGRATION_KEY, 'done');
+        return migratedState;
+      }
+
+      if (localStorage.getItem(MOEYS_SUBJECTS_MIGRATION_KEY) !== 'done') {
+        localStorage.setItem(MOEYS_SUBJECTS_MIGRATION_KEY, 'done');
+      }
+
+      // Always strip excluded subjects per grade (e.g. សរសេរតាមអាន & តែងសេចក្ដី for Grade 10)
+      classrooms = classrooms.map(c => {
+        if (!c.preStartConfig?.subjects) return c;
+        const filteredSubs = c.preStartConfig.subjects.filter(sub => !isSubjectExcludedForGrade(c.grade, sub.name, sub.id));
+        if (filteredSubs.length === c.preStartConfig.subjects.length) return c;
+        return {
+          ...c,
+          preStartConfig: {
+            ...c.preStartConfig,
+            subjects: filteredSubs,
+          },
+        };
+      });
+
       // Let's ensure backup attributes exist
       return {
         schoolInfo: parsed.schoolInfo || DEFAULT_SCHOOL_INFO,
         teachers: parsed.teachers || [],
-        classrooms: parsed.classrooms || [],
+        classrooms,
         preStartConfigs: parsed.preStartConfigs || {},
         students: parsed.students || [],
         studentScores: parsed.studentScores || [],

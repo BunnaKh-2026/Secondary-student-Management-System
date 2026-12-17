@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ArrowLeft, Settings, Users, CheckSquare, Edit, FileText, 
   Calendar, Award, Plus, Trash2, CheckCircle2, Save, X, Star, Printer,
-  Search, Eye, Edit2, GraduationCap
+  Search, Eye, Edit2, GraduationCap, BookOpen, BarChart3, ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { 
   Classroom, Student, StudentScore, StudentAttendance, 
@@ -125,6 +125,8 @@ const calculateTeacherAge = (dobStr: string, teacherAgeLimitDate?: string): stri
   return age >= 0 ? String(age) : '';
 };
 
+export type ResultsSubTab = 'ranking' | 'honor' | 'study_info' | 'report_card' | 'sikha_karik' | 'subject_stats';
+
 interface ClassroomDetailsProps {
   classroom: Classroom;
   classrooms: Classroom[];
@@ -143,6 +145,12 @@ interface ClassroomDetailsProps {
   onUpdateStudents?: (students: Student[]) => void;
   activeTab?: 'config' | 'register' | 'tasks' | 'scores' | 'results' | 'attendance';
   onActiveTabChange?: (tab: 'config' | 'register' | 'tasks' | 'scores' | 'results' | 'attendance') => void;
+  scoreSubTab?: 'monthly' | 'semester' | 'annual';
+  onScoreSubTabChange?: (subTab: 'monthly' | 'semester' | 'annual') => void;
+  resultsSubTab?: ResultsSubTab;
+  onResultsSubTabChange?: (subTab: ResultsSubTab) => void;
+  attendanceSubTab?: 'monthly' | 'semester' | 'annual';
+  onAttendanceSubTabChange?: (subTab: 'monthly' | 'semester' | 'annual') => void;
 }
 
 export default function ClassroomDetails({
@@ -163,15 +171,31 @@ export default function ClassroomDetails({
   onUpdateStudents,
   activeTab: activeTabProp,
   onActiveTabChange: onActiveTabChangeProp,
+  scoreSubTab: scoreSubTabProp,
+  onScoreSubTabChange: onScoreSubTabChangeProp,
+  resultsSubTab: resultsSubTabProp,
+  onResultsSubTabChange: onResultsSubTabChangeProp,
+  attendanceSubTab: attendanceSubTabProp,
+  onAttendanceSubTabChange: onAttendanceSubTabChangeProp,
 }: ClassroomDetailsProps) {
   // Navigation Tabs specific to ClassroomDetails
   const [localActiveTab, setLocalActiveTab] = useState<'config' | 'register' | 'tasks' | 'scores' | 'results' | 'attendance'>('register');
+  const [localScoreSubTab, setLocalScoreSubTab] = useState<'monthly' | 'semester' | 'annual'>('monthly');
+  const [localResultsSubTab, setLocalResultsSubTab] = useState<ResultsSubTab>('ranking');
+  const [localAttendanceSubTab, setLocalAttendanceSubTab] = useState<'monthly' | 'semester' | 'annual'>('monthly');
 
   const activeTab = activeTabProp !== undefined ? activeTabProp : localActiveTab;
   const setActiveTab = onActiveTabChangeProp !== undefined ? onActiveTabChangeProp : setLocalActiveTab;
+  const scoreSubTab = scoreSubTabProp !== undefined ? scoreSubTabProp : localScoreSubTab;
+  const setScoreSubTab = onScoreSubTabChangeProp !== undefined ? onScoreSubTabChangeProp : setLocalScoreSubTab;
+  const resultsSubTab = resultsSubTabProp !== undefined ? resultsSubTabProp : localResultsSubTab;
+  const setResultsSubTab = onResultsSubTabChangeProp !== undefined ? onResultsSubTabChangeProp : setLocalResultsSubTab;
+  const attendanceSubTab = attendanceSubTabProp !== undefined ? attendanceSubTabProp : localAttendanceSubTab;
+  const setAttendanceSubTab = onAttendanceSubTabChangeProp !== undefined ? onAttendanceSubTabChangeProp : setLocalAttendanceSubTab;
 
   // Load / Initialize PreStartConfig
   const config: PreStartConfig = useMemo(() => {
+    const defaultSubs = getDefaultSubjectsForClass(classroom.grade, classroom.classType);
     const baseConfig = classroom.preStartConfig || {
       classroomId: classroom.id,
       homeTeacherName: 'មិនទាន់កំណត់',
@@ -179,11 +203,12 @@ export default function ClassroomDetails({
       semester1Months: ['វិច្ឆិកា', 'ធ្នូ', 'មករា', 'កុម្ភៈ', 'មីនា'],
       semester2Months: ['មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា'],
       activeMonthsForAverage: ['វិច្ឆិកា', 'ធ្នូ'],
-      subjects: getDefaultSubjectsForClass(classroom.grade, classroom.classType),
+      subjects: defaultSubs,
     };
+    const effectiveSubs = baseConfig.subjects && baseConfig.subjects.length > 0 ? baseConfig.subjects : defaultSubs;
     return {
       ...baseConfig,
-      subjects: baseConfig.subjects.filter(sub => !isSubjectExcludedForGrade(classroom.grade, sub.name, sub.id)),
+      subjects: effectiveSubs.filter(sub => !isSubjectExcludedForGrade(classroom.grade, sub.name, sub.id)),
     };
   }, [classroom]);
 
@@ -352,13 +377,55 @@ export default function ClassroomDetails({
 
   // Input states for scores layout matrix
   const [editingScoresLocal, setEditingScoresLocal] = useState<{ [studentId: string]: { [subjId: string]: string } }>({});
+  const [selectedSemester, setSelectedSemester] = useState<'ឆមាសទី១' | 'ឆមាសទី២'>('ឆមាសទី១');
+  const [editingSemesterScoresLocal, setEditingSemesterScoresLocal] = useState<{ [studentId: string]: { [subjId: string]: string } }>({});
+  const [scoreSaveToast, setScoreSaveToast] = useState<string | null>(null);
 
-  // Active student for print Certificate of Merit (ប័ណ្ណសរសើរ)
+  // Active student for print Certificate of Merit (ប័ណ្ណសរសើរ) & Results controls
   const [certificateStudent, setCertificateStudent] = useState<Student | null>(null);
   const [certificateRank, setCertificateRank] = useState('១');
+  const [resultsPeriodType, setResultsPeriodType] = useState<'monthly' | 'sem1' | 'sem2' | 'annual'>('monthly');
+  const [resultsMonth, setResultsMonth] = useState<string>(allConfigMonths[0] || 'វិច្ឆិកា');
+  const [resultsSearchTerm, setResultsSearchTerm] = useState('');
+  const [honorFilterMode, setHonorFilterMode] = useState<'top5' | 'gte38'>('top5');
+  const [selectedReportStudentId, setSelectedReportStudentId] = useState<string>(classStudents[0]?.id || '');
+  const [teacherRemarksMap, setTeacherRemarksMap] = useState<{ [studentId: string]: string }>({});
+  const [honorPrintTarget, setHonorPrintTarget] = useState<'honor_roll' | 'certificate'>('honor_roll');
+  const [pendingPrint, setPendingPrint] = useState<boolean>(false);
 
-  // Attendance Dates Filter
+  useEffect(() => {
+    if (allConfigMonths.length > 0 && !allConfigMonths.includes(resultsMonth)) {
+      setResultsMonth(allConfigMonths[0]);
+    }
+  }, [allConfigMonths, resultsMonth]);
+
+  useEffect(() => {
+    if (classStudents.length > 0 && !classStudents.some(s => s.id === selectedReportStudentId)) {
+      setSelectedReportStudentId(classStudents[0].id);
+    }
+  }, [classStudents, selectedReportStudentId]);
+
+  useEffect(() => {
+    if (pendingPrint) {
+      const t = setTimeout(() => {
+        window.print();
+        setPendingPrint(false);
+      }, 60);
+      return () => clearTimeout(t);
+    }
+  }, [pendingPrint]);
+
+  // Attendance Dates & Filters
   const [attendanceDate, setAttendanceDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedAttendanceMonth, setSelectedAttendanceMonth] = useState<string>(allAttendanceMonths[0] || 'វិច្ឆិកា');
+  const [selectedAttendanceSemester, setSelectedAttendanceSemester] = useState<'ឆមាសទី១' | 'ឆមាសទី២'>('ឆមាសទី១');
+  const [attendanceSearchTerm, setAttendanceSearchTerm] = useState('');
+
+  useEffect(() => {
+    if (allAttendanceMonths.length > 0 && !allAttendanceMonths.includes(selectedAttendanceMonth)) {
+      setSelectedAttendanceMonth(allAttendanceMonths[0]);
+    }
+  }, [allAttendanceMonths, selectedAttendanceMonth]);
 
   // Initialize Config Panel inputs on mount or config update
   useEffect(() => {
@@ -382,6 +449,21 @@ export default function ClassroomDetails({
     });
     setEditingScoresLocal(buffers);
   }, [selectedScoreMonth, classStudents, config, studentScores]);
+
+  // Load semester exam scores to local edit buffers when changing selected semester
+  useEffect(() => {
+    const buffers: typeof editingSemesterScoresLocal = {};
+    classStudents.forEach(s => {
+      const dbScore = studentScores.find(sc => sc.studentId === s.id && sc.month === selectedSemester);
+      buffers[s.id] = {};
+      config.subjects.forEach(sub => {
+        if (sub.isActive) {
+          buffers[s.id][sub.id] = dbScore?.scores[sub.id] !== undefined ? String(dbScore.scores[sub.id]) : '';
+        }
+      });
+    });
+    setEditingSemesterScoresLocal(buffers);
+  }, [selectedSemester, classStudents, config, studentScores]);
 
   // CONFIGURATION SAVE
   const handleSaveConfig = () => {
@@ -438,7 +520,7 @@ export default function ClassroomDetails({
     onUpdateHTTasks(htTasks.filter(t => t.id !== taskId));
   };
 
-  // SCORES RECORDING SAVE
+  // SCORES RECORDING SAVE (Monthly)
   const handleSaveScoresMatrix = () => {
     let updatedScores = [...studentScores];
 
@@ -447,12 +529,14 @@ export default function ClassroomDetails({
       const scoreObj: { [id: string]: number } = {};
       
       config.subjects.forEach(sub => {
-        if (sub.isActive && localMap[sub.id]) {
-          scoreObj[sub.id] = parseFloat(localMap[sub.id]) || 0;
+        if (sub.isActive && localMap[sub.id] !== undefined && localMap[sub.id] !== '') {
+          const parsed = parseFloat(localMap[sub.id]);
+          if (!isNaN(parsed)) {
+            scoreObj[sub.id] = parsed;
+          }
         }
       });
 
-      // Find if exists
       const idx = updatedScores.findIndex(x => x.studentId === s.id && x.month === selectedScoreMonth);
       if (idx > -1) {
         updatedScores[idx] = {
@@ -471,94 +555,519 @@ export default function ClassroomDetails({
     });
 
     onUpdateScores(updatedScores);
-    alert('រក្សាទុកតារាងពិន្ទុសម្រាប់ប្រចាំខែនេះរួចរាល់!');
+    setScoreSaveToast(`រក្សាទុកពិន្ទុប្រចាំខែ «${selectedScoreMonth}» រួចរាល់!`);
+    setTimeout(() => setScoreSaveToast(null), 3000);
+  };
+
+  // SCORES RECORDING SAVE (Semester Exam)
+  const handleSaveSemesterScoresMatrix = () => {
+    let updatedScores = [...studentScores];
+
+    classStudents.forEach(s => {
+      const localMap = editingSemesterScoresLocal[s.id] || {};
+      const scoreObj: { [id: string]: number } = {};
+      
+      config.subjects.forEach(sub => {
+        if (sub.isActive && localMap[sub.id] !== undefined && localMap[sub.id] !== '') {
+          const parsed = parseFloat(localMap[sub.id]);
+          if (!isNaN(parsed)) {
+            scoreObj[sub.id] = parsed;
+          }
+        }
+      });
+
+      const idx = updatedScores.findIndex(x => x.studentId === s.id && x.month === selectedSemester);
+      if (idx > -1) {
+        updatedScores[idx] = {
+          ...updatedScores[idx],
+          scores: scoreObj,
+        };
+      } else {
+        updatedScores.push({
+          id: `SC-${Date.now()}-${s.id}-${selectedSemester}`,
+          studentId: s.id,
+          classroomId: classroom.id,
+          month: selectedSemester,
+          scores: scoreObj,
+        });
+      }
+    });
+
+    onUpdateScores(updatedScores);
+    setScoreSaveToast(`រក្សាទុកពិន្ទុប្រឡង «${selectedSemester}» រួចរាល់!`);
+    setTimeout(() => setScoreSaveToast(null), 3000);
   };
 
   // MATH CALCULATOR ENGINE FOR ANALYSIS
   const activeConfigMonths = config.activeMonthsForAverage;
   const activeConfigSubjects = useMemo(() => config.subjects.filter(s => s.isActive), [config]);
-  const totalCoefficients = useMemo(() => activeConfigSubjects.reduce((acc, s) => acc + s.coefficient, 0), [activeConfigSubjects]);
+  const totalCoefficients = useMemo(() => {
+    const sum = activeConfigSubjects.reduce((acc, s) => {
+      const coeff = s.maxScore ? s.maxScore / 50 : s.coefficient;
+      return acc + coeff;
+    }, 0);
+    return parseFloat(sum.toFixed(2));
+  }, [activeConfigSubjects]);
 
-  // Compute stats for results sheet (Grades & Rankings)
-  const academicCalculationsReport = useMemo(() => {
-    return classStudents.map(student => {
-      // Get all scores belonging to this student for active months
-      const activeMonthsScores = studentScores.filter(sc => 
-        sc.studentId === student.id && 
-        activeConfigMonths.includes(sc.month)
-      );
-
-      // Math average computing
-      let cumulativeSum = 0;
-      let scoreFoundCount = 0;
-
-      // Subject-specific cumulative totals
-      const averageBySubject: { [subjId: string]: number } = {};
-      
-      activeConfigSubjects.forEach(sub => {
-        let subjectSum = 0;
-        let subjectCount = 0;
-
-        activeMonthsScores.forEach(moScore => {
-          const val = moScore.scores[sub.id];
-          if (val !== undefined) {
-            subjectSum += val;
-            subjectCount++;
+  // Grading scale helper synced with GradingSettings
+  const getGradeFromAverage = (avg: number): string => {
+    if (avg <= 0) return '-';
+    try {
+      const activeScale = (localStorage.getItem('active_grading_scale_v1') as 'english6' | 'khmer6' | 'khmer4') || 'english6';
+      const savedConfigRaw = localStorage.getItem('secondary_school_grading_config_v1');
+      if (savedConfigRaw) {
+        const savedConfig = JSON.parse(savedConfigRaw);
+        const table = savedConfig[activeScale];
+        if (Array.isArray(table)) {
+          for (const item of table) {
+            const min = parseFloat(item.minScore);
+            const max = parseFloat(item.maxScore);
+            if (!isNaN(min) && !isNaN(max) && avg >= min && avg <= max) {
+              return item.grade;
+            }
           }
-        });
+        }
+      }
+    } catch {
+      // Fallback to default scale below
+    }
+    if (avg >= 45) return 'A';
+    if (avg >= 40) return 'B';
+    if (avg >= 35) return 'C';
+    if (avg >= 30) return 'D';
+    if (avg >= 25) return 'E';
+    return 'F';
+  };
 
-        const subAvg = subjectCount > 0 ? subjectSum / subjectCount : 0;
-        averageBySubject[sub.id] = subAvg;
-
-        cumulativeSum += subAvg * sub.coefficient;
-        if (subjectCount > 0) scoreFoundCount++;
+  // Live Monthly Rankings from current editingScoresLocal
+  const monthlyLiveSummary = useMemo(() => {
+    const denom = totalCoefficients || 1;
+    const rows = classStudents.map(s => {
+      const localMap = editingScoresLocal[s.id] || {};
+      let total = 0;
+      let hasAny = false;
+      activeConfigSubjects.forEach(sub => {
+        const raw = localMap[sub.id];
+        if (raw !== undefined && raw !== '') {
+          const val = parseFloat(raw);
+          if (!isNaN(val)) {
+            total += val;
+            hasAny = true;
+          }
+        }
       });
+      const average = hasAny ? parseFloat((total / denom).toFixed(2)) : 0;
+      return {
+        studentId: s.id,
+        total: parseFloat(total.toFixed(2)),
+        average,
+        hasAny,
+      };
+    });
 
-      // Compute general average out of 50 (or percentage out of 10)
-      const denominator = totalCoefficients || 1;
-      const computedAverage = scoreFoundCount > 0 ? cumulativeSum / denominator : 0;
+    const sortedAvgs = [...rows].filter(r => r.hasAny).sort((a, b) => b.average - a.average);
+    const rankMap: { [id: string]: number | null } = {};
+    rows.forEach(r => {
+      if (!r.hasAny) {
+        rankMap[r.studentId] = null;
+      } else {
+        const firstIdx = sortedAvgs.findIndex(x => x.average === r.average);
+        rankMap[r.studentId] = firstIdx >= 0 ? firstIdx + 1 : null;
+      }
+    });
+
+    const summaryMap: { [id: string]: { total: number; average: number; rank: number | null; grade: string; hasAny: boolean } } = {};
+    rows.forEach(r => {
+      summaryMap[r.studentId] = {
+        total: r.total,
+        average: r.average,
+        rank: rankMap[r.studentId],
+        grade: r.hasAny ? getGradeFromAverage(r.average) : '-',
+        hasAny: r.hasAny,
+      };
+    });
+    return summaryMap;
+  }, [classStudents, editingScoresLocal, activeConfigSubjects, totalCoefficients]);
+
+  // Helper to compute monthly average for a student across a list of months
+  const getStudentMonthsAverage = (studentId: string, monthsList: string[]): { avg: number; count: number } => {
+    const denom = totalCoefficients || 1;
+    let sumMonthlyAvgs = 0;
+    let count = 0;
+    monthsList.forEach(mon => {
+      const rec = studentScores.find(sc => sc.studentId === studentId && sc.month === mon);
+      if (!rec) return;
+      let monthTotal = 0;
+      let hasAny = false;
+      activeConfigSubjects.forEach(sub => {
+        const val = rec.scores[sub.id];
+        if (val !== undefined) {
+          monthTotal += val;
+          hasAny = true;
+        }
+      });
+      if (hasAny) {
+        sumMonthlyAvgs += monthTotal / denom;
+        count++;
+      }
+    });
+    return {
+      avg: count > 0 ? parseFloat((sumMonthlyAvgs / count).toFixed(2)) : 0,
+      count,
+    };
+  };
+
+  // Helper to compute semester exam average from stored studentScores
+  const getStudentSemesterExamAvg = (studentId: string, sem: 'ឆមាសទី១' | 'ឆមាសទី២'): { total: number; examAvg: number; hasExam: boolean } => {
+    const denom = totalCoefficients || 1;
+    const rec = studentScores.find(sc => sc.studentId === studentId && sc.month === sem);
+    if (!rec) return { total: 0, examAvg: 0, hasExam: false };
+    let total = 0;
+    let hasExam = false;
+    activeConfigSubjects.forEach(sub => {
+      const val = rec.scores[sub.id];
+      if (val !== undefined) {
+        total += val;
+        hasExam = true;
+      }
+    });
+    return {
+      total: parseFloat(total.toFixed(2)),
+      examAvg: hasExam ? parseFloat((total / denom).toFixed(2)) : 0,
+      hasExam,
+    };
+  };
+
+  // Live Semester Summary from editingSemesterScoresLocal + monthly averages in that semester
+  const semesterLiveSummary = useMemo(() => {
+    const denom = totalCoefficients || 1;
+    const semMonths = selectedSemester === 'ឆមាសទី១' ? config.semester1Months : config.semester2Months;
+    const rows = classStudents.map(s => {
+      const localMap = editingSemesterScoresLocal[s.id] || {};
+      let examTotal = 0;
+      let hasExam = false;
+      activeConfigSubjects.forEach(sub => {
+        const raw = localMap[sub.id];
+        if (raw !== undefined && raw !== '') {
+          const val = parseFloat(raw);
+          if (!isNaN(val)) {
+            examTotal += val;
+            hasExam = true;
+          }
+        }
+      });
+      const examAvg = hasExam ? parseFloat((examTotal / denom).toFixed(2)) : 0;
+      const monthlyRes = getStudentMonthsAverage(s.id, semMonths);
+      const hasMonthly = monthlyRes.count > 0;
+      let semAvg = 0;
+      if (hasExam && hasMonthly) {
+        semAvg = parseFloat(((examAvg + monthlyRes.avg) / 2).toFixed(2));
+      } else if (hasExam) {
+        semAvg = examAvg;
+      } else if (hasMonthly) {
+        semAvg = monthlyRes.avg;
+      }
+      return {
+        studentId: s.id,
+        examTotal: parseFloat(examTotal.toFixed(2)),
+        examAvg,
+        monthlyAvg: monthlyRes.avg,
+        semAvg,
+        hasAny: hasExam || hasMonthly,
+      };
+    });
+
+    const sorted = [...rows].filter(r => r.hasAny).sort((a, b) => b.semAvg - a.semAvg);
+    const summaryMap: {
+      [id: string]: {
+        examTotal: number;
+        examAvg: number;
+        monthlyAvg: number;
+        semAvg: number;
+        rank: number | null;
+        grade: string;
+        hasAny: boolean;
+      };
+    } = {};
+
+    rows.forEach(r => {
+      const firstIdx = r.hasAny ? sorted.findIndex(x => x.semAvg === r.semAvg) : -1;
+      summaryMap[r.studentId] = {
+        examTotal: r.examTotal,
+        examAvg: r.examAvg,
+        monthlyAvg: r.monthlyAvg,
+        semAvg: r.semAvg,
+        rank: firstIdx >= 0 ? firstIdx + 1 : null,
+        grade: r.hasAny ? getGradeFromAverage(r.semAvg) : '-',
+        hasAny: r.hasAny,
+      };
+    });
+    return summaryMap;
+  }, [classStudents, editingSemesterScoresLocal, activeConfigSubjects, totalCoefficients, selectedSemester, config, studentScores]);
+
+  // Annual Average Report per MoEYS directive: (Sem 1 Avg + Sem 2 Avg) / 2
+  const annualReport = useMemo(() => {
+    const rows = classStudents.map(student => {
+      const s1Months = getStudentMonthsAverage(student.id, config.semester1Months);
+      const s1Exam = getStudentSemesterExamAvg(student.id, 'ឆមាសទី១');
+      const hasS1 = s1Months.count > 0 || s1Exam.hasExam;
+      const sem1Avg = s1Months.count > 0 && s1Exam.hasExam
+        ? parseFloat(((s1Months.avg + s1Exam.examAvg) / 2).toFixed(2))
+        : s1Exam.hasExam
+          ? s1Exam.examAvg
+          : s1Months.avg;
+
+      const s2Months = getStudentMonthsAverage(student.id, config.semester2Months);
+      const s2Exam = getStudentSemesterExamAvg(student.id, 'ឆមាសទី២');
+      const hasS2 = s2Months.count > 0 || s2Exam.hasExam;
+      const sem2Avg = s2Months.count > 0 && s2Exam.hasExam
+        ? parseFloat(((s2Months.avg + s2Exam.examAvg) / 2).toFixed(2))
+        : s2Exam.hasExam
+          ? s2Exam.examAvg
+          : s2Months.avg;
+
+      const hasAnnual = hasS1 || hasS2;
+      const annualAvg = hasS1 && hasS2
+        ? parseFloat(((sem1Avg + sem2Avg) / 2).toFixed(2))
+        : hasS1
+          ? sem1Avg
+          : sem2Avg;
 
       return {
         student,
-        subjectAverages: averageBySubject,
-        totalPoints: cumulativeSum,
-        average: parseFloat(computedAverage.toFixed(2)),
-        isPassed: computedAverage >= 25, // default passing grade in secondary is a 25/50, or 5/10!
-      };
-    })
-    // Sort descending to assign ranks
-    .sort((a, b) => b.average - a.average)
-    .map((item, index, arr) => {
-      // Handle same average ties
-      let rank = index + 1;
-      if (index > 0 && item.average === arr[index - 1].average) {
-        // Find previous item rank
-        let prev = index - 1;
-        while (prev >= 0 && arr[prev].average === item.average) {
-          prev--;
-        }
-        rank = prev + 2;
-      }
-      return {
-        ...item,
-        rank,
+        s1MonthlyAvg: s1Months.avg,
+        s1ExamAvg: s1Exam.examAvg,
+        sem1Avg,
+        hasS1,
+        s2MonthlyAvg: s2Months.avg,
+        s2ExamAvg: s2Exam.examAvg,
+        sem2Avg,
+        hasS2,
+        annualAvg,
+        hasAnnual,
+        grade: hasAnnual ? getGradeFromAverage(annualAvg) : '-',
+        isPassed: annualAvg >= 25,
       };
     });
-  }, [classStudents, studentScores, activeConfigMonths, activeConfigSubjects, totalCoefficients]);
 
-  // Honor roll filter threshold (average study > 40 out of 50, which is an excellent 8/10 average)
+    const sorted = [...rows].filter(r => r.hasAnnual).sort((a, b) => b.annualAvg - a.annualAvg);
+    return rows.map(r => {
+      const rankIdx = r.hasAnnual ? sorted.findIndex(x => x.annualAvg === r.annualAvg) : -1;
+      return {
+        ...r,
+        rank: rankIdx >= 0 ? rankIdx + 1 : null,
+      };
+    });
+  }, [classStudents, studentScores, config, activeConfigSubjects, totalCoefficients]);
+
+  // Attendance counter helper per period
+  const getStudentAttendanceCounts = (studentId: string, period: 'monthly' | 'sem1' | 'sem2' | 'annual', monthName: string) => {
+    const sem1Att = config.semester1AttendanceMonths || config.semester1Months;
+    const sem2Att = config.semester2AttendanceMonths || config.semester2Months;
+    const filtered = studentAttendance.filter(a => {
+      if (a.studentId !== studentId) return false;
+      if (period === 'monthly') return a.month === monthName;
+      if (period === 'sem1') return a.semester === 'ឆមាសទី១' || sem1Att.includes(a.month);
+      if (period === 'sem2') return a.semester === 'ឆមាសទី២' || sem2Att.includes(a.month);
+      return true;
+    });
+    const excused = filtered.filter(a => a.status === 'អវត្តមានមានច្បាប់').length;
+    const unexcused = filtered.filter(a => a.status === 'អវត្តមានគ្មានច្បាប់').length;
+    return { excused, unexcused, totalAbsent: excused + unexcused };
+  };
+
+  // Unified MoEYS Academic Results Report for the selected resultsPeriodType
+  const resultsPeriodLabel = useMemo(() => {
+    if (resultsPeriodType === 'monthly') return `ប្រចាំខែ ${resultsMonth}`;
+    if (resultsPeriodType === 'sem1') return 'ប្រចាំឆមាសទី១';
+    if (resultsPeriodType === 'sem2') return 'ប្រចាំឆមាសទី២';
+    return 'ប្រចាំឆ្នាំ';
+  }, [resultsPeriodType, resultsMonth]);
+
+  const resultsPeriodReport = useMemo(() => {
+    const denom = totalCoefficients || 1;
+    const rows = classStudents.map(student => {
+      const subjectScores: { [subjId: string]: number | null } = {};
+      let totalPoints = 0;
+      let average = 0;
+      let hasData = false;
+
+      if (resultsPeriodType === 'monthly') {
+        const rec = studentScores.find(sc => sc.studentId === student.id && sc.month === resultsMonth);
+        activeConfigSubjects.forEach(sub => {
+          const val = rec?.scores[sub.id];
+          if (val !== undefined) {
+            subjectScores[sub.id] = val;
+            totalPoints += val;
+            hasData = true;
+          } else {
+            subjectScores[sub.id] = null;
+          }
+        });
+        average = hasData ? parseFloat((totalPoints / denom).toFixed(2)) : 0;
+      } else if (resultsPeriodType === 'sem1' || resultsPeriodType === 'sem2') {
+        const semLabel = resultsPeriodType === 'sem1' ? 'ឆមាសទី១' : 'ឆមាសទី២';
+        const semMonths = resultsPeriodType === 'sem1' ? config.semester1Months : config.semester2Months;
+        const examRes = getStudentSemesterExamAvg(student.id, semLabel);
+        const monthlyRes = getStudentMonthsAverage(student.id, semMonths);
+        const examRec = studentScores.find(sc => sc.studentId === student.id && sc.month === semLabel);
+
+        activeConfigSubjects.forEach(sub => {
+          const examVal = examRes.hasExam ? examRec?.scores[sub.id] : undefined;
+          if (examVal !== undefined) {
+            subjectScores[sub.id] = examVal;
+            totalPoints += examVal;
+          } else {
+            let sumM = 0;
+            let cntM = 0;
+            semMonths.forEach(m => {
+              const mRec = studentScores.find(sc => sc.studentId === student.id && sc.month === m);
+              if (mRec && mRec.scores[sub.id] !== undefined) {
+                sumM += mRec.scores[sub.id];
+                cntM++;
+              }
+            });
+            subjectScores[sub.id] = cntM > 0 ? parseFloat((sumM / cntM).toFixed(2)) : null;
+            if (!examRes.hasExam && cntM > 0) {
+              totalPoints += sumM / cntM;
+            }
+          }
+        });
+
+        hasData = examRes.hasExam || monthlyRes.count > 0;
+        if (examRes.hasExam && monthlyRes.count > 0) {
+          average = parseFloat(((examRes.examAvg + monthlyRes.avg) / 2).toFixed(2));
+        } else if (examRes.hasExam) {
+          average = examRes.examAvg;
+        } else if (monthlyRes.count > 0) {
+          average = monthlyRes.avg;
+        }
+      } else {
+        // annual
+        const annItem = annualReport.find(a => a.student.id === student.id);
+        const allPeriods = [...config.semester1Months, 'ឆមាសទី១', ...config.semester2Months, 'ឆមាសទី២'];
+        activeConfigSubjects.forEach(sub => {
+          let sSum = 0;
+          let sCnt = 0;
+          allPeriods.forEach(p => {
+            const pRec = studentScores.find(sc => sc.studentId === student.id && sc.month === p);
+            if (pRec && pRec.scores[sub.id] !== undefined) {
+              sSum += pRec.scores[sub.id];
+              sCnt++;
+            }
+          });
+          const subVal = sCnt > 0 ? parseFloat((sSum / sCnt).toFixed(2)) : null;
+          subjectScores[sub.id] = subVal;
+          if (subVal !== null) totalPoints += subVal;
+        });
+        hasData = annItem?.hasAnnual || false;
+        average = annItem?.annualAvg || 0;
+      }
+
+      const att = getStudentAttendanceCounts(student.id, resultsPeriodType, resultsMonth);
+      return {
+        student,
+        subjectScores,
+        totalPoints: parseFloat(totalPoints.toFixed(2)),
+        average,
+        hasData,
+        grade: hasData ? getGradeFromAverage(average) : '-',
+        isPassed: hasData && average >= 25,
+        attendance: att,
+      };
+    });
+
+    const rankedPool = [...rows].filter(r => r.hasData).sort((a, b) => b.average - a.average);
+    const rankedRows = rows.map(r => {
+      const rankIdx = r.hasData ? rankedPool.findIndex(x => x.average === r.average) : -1;
+      return {
+        ...r,
+        rank: rankIdx >= 0 ? rankIdx + 1 : null,
+      };
+    });
+
+    return [...rankedRows].sort((a, b) => {
+      if (a.rank !== null && b.rank !== null) return a.rank - b.rank;
+      if (a.rank !== null) return -1;
+      if (b.rank !== null) return 1;
+      return (Number(a.student.rollNumber) || 999) - (Number(b.student.rollNumber) || 999);
+    });
+  }, [classStudents, studentScores, studentAttendance, resultsPeriodType, resultsMonth, activeConfigSubjects, totalCoefficients, config, annualReport]);
+
+  // Honor roll students (top 5 or average >= 38)
   const honorRollStudents = useMemo(() => {
-    return academicCalculationsReport.filter(r => r.average >= 38);
-  }, [academicCalculationsReport]);
+    const withData = resultsPeriodReport.filter(r => r.hasData && r.rank !== null);
+    if (honorFilterMode === 'top5') {
+      return withData.filter(r => (r.rank ?? 999) <= 5);
+    }
+    return withData.filter(r => r.average >= 38);
+  }, [resultsPeriodReport, honorFilterMode]);
+
+  // Subject-by-subject student count & grade distribution
+  const subjectStatsReport = useMemo(() => {
+    const getGradeBucket = (norm50: number): 'A' | 'B' | 'C' | 'D' | 'E' | 'F' => {
+      if (norm50 >= 45) return 'A';
+      if (norm50 >= 40) return 'B';
+      if (norm50 >= 35) return 'C';
+      if (norm50 >= 30) return 'D';
+      if (norm50 >= 25) return 'E';
+      return 'F';
+    };
+
+    return activeConfigSubjects.map(sub => {
+      const mx = sub.maxScore || (sub.coefficient * 50) || 50;
+      let totalCount = 0;
+      let femaleCount = 0;
+      let passedTotal = 0;
+      let passedFemale = 0;
+      let failedTotal = 0;
+      let failedFemale = 0;
+      let scoreSum = 0;
+      const grades = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0 };
+
+      resultsPeriodReport.forEach(r => {
+        const val = r.subjectScores[sub.id];
+        if (val === null || val === undefined) return;
+        const isFemale = r.student.gender === 'ស្រី';
+        totalCount++;
+        if (isFemale) femaleCount++;
+        scoreSum += val;
+
+        const norm50 = (val / mx) * 50;
+        const bucket = getGradeBucket(norm50);
+        grades[bucket]++;
+
+        if (norm50 >= 25) {
+          passedTotal++;
+          if (isFemale) passedFemale++;
+        } else {
+          failedTotal++;
+          if (isFemale) failedFemale++;
+        }
+      });
+
+      return {
+        subject: sub,
+        maxScore: mx,
+        totalCount,
+        femaleCount,
+        grades,
+        passedTotal,
+        passedFemale,
+        failedTotal,
+        failedFemale,
+        passRate: totalCount > 0 ? parseFloat(((passedTotal / totalCount) * 100).toFixed(1)) : 0,
+        meanScore: totalCount > 0 ? parseFloat((scoreSum / totalCount).toFixed(2)) : 0,
+      };
+    });
+  }, [activeConfigSubjects, resultsPeriodReport]);
 
   // STUDENT ATTENDANCE LOCAL CONTROLLER
+  const sem1AttendanceMonths = useMemo(() => config.semester1AttendanceMonths || config.semester1Months, [config]);
+  const sem2AttendanceMonths = useMemo(() => config.semester2AttendanceMonths || config.semester2Months, [config]);
+
   const handleMarkStudentAttendance = (studentId: string, status: typeof studentAttendance[0]['status'], noteValue?: string) => {
-    // Current semester designation
-    let semester: 'ឆមាសទី១' | 'ឆមាសទី២' = 'ឆមាសទី១';
-    const sem1Att = config.semester1AttendanceMonths || config.semester1Months;
-    if (!sem1Att.includes(selectedScoreMonth)) {
-      semester = 'ឆមាសទី២';
-    }
+    const semester: 'ឆមាសទី១' | 'ឆមាសទី២' = sem1AttendanceMonths.includes(selectedAttendanceMonth) ? 'ឆមាសទី១' : 'ឆមាសទី២';
 
     const todayRosterIdx = studentAttendance.findIndex(a => 
       a.studentId === studentId && 
@@ -569,6 +1078,8 @@ export default function ClassroomDetails({
     if (todayRosterIdx > -1) {
       updated[todayRosterIdx] = {
         ...updated[todayRosterIdx],
+        month: selectedAttendanceMonth,
+        semester,
         status,
         notes: noteValue !== undefined ? noteValue : (updated[todayRosterIdx].notes || ''),
       };
@@ -578,12 +1089,42 @@ export default function ClassroomDetails({
         studentId,
         classroomId: classroom.id,
         date: attendanceDate,
-        month: selectedScoreMonth,
+        month: selectedAttendanceMonth,
         semester,
         status,
         notes: noteValue || '',
       });
     }
+
+    onUpdateAttendance(updated);
+  };
+
+  const handleMarkAllAttendancePresent = () => {
+    const semester: 'ឆមាសទី១' | 'ឆមាសទី២' = sem1AttendanceMonths.includes(selectedAttendanceMonth) ? 'ឆមាសទី១' : 'ឆមាសទី២';
+    let updated = [...studentAttendance];
+
+    classStudents.forEach(s => {
+      const idx = updated.findIndex(a => a.studentId === s.id && a.date === attendanceDate);
+      if (idx > -1) {
+        updated[idx] = {
+          ...updated[idx],
+          month: selectedAttendanceMonth,
+          semester,
+          status: 'វត្តមាន',
+        };
+      } else {
+        updated.push({
+          id: `SATT-${Date.now()}-${s.id}`,
+          studentId: s.id,
+          classroomId: classroom.id,
+          date: attendanceDate,
+          month: selectedAttendanceMonth,
+          semester,
+          status: 'វត្តមាន',
+          notes: '',
+        });
+      }
+    });
 
     onUpdateAttendance(updated);
   };
@@ -1095,410 +1636,1788 @@ export default function ClassroomDetails({
 
       {/* 4. SCORES INPUT TAB - ស្រង់ពិន្ទុសិស្ស */}
       {activeTab === 'scores' && (
-        <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-3">
-            <div className="space-y-0.5">
-              <h2 className="font-bold text-slate-800 text-lg">ស្រង់ពិន្ទុសិស្ស (តាមខែឆមាសនីមួយៗ)</h2>
-              <p className="text-slate-500 text-xs">ជ្រើសរើសខែសកម្ម ដើម្បីបញ្ចូលពិន្ទុសម្រាប់សិស្សម្នាក់ៗតាមមុខវិជ្ជា</p>
+        <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 animate-fade-in">
+          {/* Header + Sub-tab Quick Switcher */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+            <div className="space-y-1">
+              <h2 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                <GraduationCap className="w-5 h-5 text-teal-600 shrink-0" />
+                {scoreSubTab === 'monthly' && 'ស្រង់ពិន្ទុប្រចាំខែ'}
+                {scoreSubTab === 'semester' && 'ស្រង់ពិន្ទុប្រចាំឆមាស'}
+                {scoreSubTab === 'annual' && 'មធ្យមភាគប្រចាំឆ្នាំ'}
+              </h2>
+              <p className="text-slate-500 text-xs">
+                {scoreSubTab === 'monthly' && `បញ្ចូលពិន្ទុប្រចាំខែសម្រាប់សិស្សម្នាក់ៗតាមមុខវិជ្ជា (សន្ទស្សន៍ i = ${totalCoefficients})`}
+                {scoreSubTab === 'semester' && `បញ្ចូលពិន្ទុប្រឡងប្រចាំឆមាស និងគណនាមធ្យមភាគប្រចាំឆមាស (សន្ទស្សន៍ i = ${totalCoefficients})`}
+                {scoreSubTab === 'annual' && 'តារាងសរុបមធ្យមភាគឆមាសទី១ ឆមាសទី២ និងមធ្យមភាគប្រចាំឆ្នាំរបស់សិស្ស'}
+              </p>
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-500">ជ្រើសរើសខែស្រង់ពិន្ទុ៖</span>
-              <select
-                value={selectedScoreMonth}
-                onChange={e => setSelectedScoreMonth(e.target.value)}
-                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none font-bold text-teal-700"
-              >
-                {allConfigMonths.map(mon => (
-                  <option key={mon} value={mon}>{mon}</option>
-                ))}
-              </select>
+            <div className="flex flex-wrap items-center gap-3">
+              {scoreSubTab === 'monthly' && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-500">ជ្រើសរើសខែស្រង់ពិន្ទុ៖</span>
+                  <select
+                    value={selectedScoreMonth}
+                    onChange={e => setSelectedScoreMonth(e.target.value)}
+                    className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none font-bold text-teal-700 cursor-pointer focus:border-teal-500"
+                  >
+                    <optgroup label="ឆមាសទី១">
+                      {config.semester1Months.map(mon => (
+                        <option key={`s1-${mon}`} value={mon}>{mon}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="ឆមាសទី២">
+                      {config.semester2Months.map(mon => (
+                        <option key={`s2-${mon}`} value={mon}>{mon}</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+              )}
+
+              {scoreSubTab === 'semester' && (
+                <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                  {(['ឆមាសទី១', 'ឆមាសទី២'] as const).map(sem => (
+                    <button
+                      key={sem}
+                      type="button"
+                      onClick={() => setSelectedSemester(sem)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                        selectedSemester === sem
+                          ? 'bg-teal-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {sem}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
+
+          {scoreSaveToast && (
+            <div className="p-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2 animate-fade-in">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{scoreSaveToast}</span>
+            </div>
+          )}
 
           {classStudents.length === 0 ? (
             <div className="p-10 text-center text-slate-400 text-xs">
               សូមបញ្ចូលសិស្សានុសិស្សមកកាន់ថ្នាក់រៀននេះជាមុនសិន!
             </div>
           ) : (
-            <div className="space-y-4">
-              <div className="overflow-x-auto border border-slate-100 rounded-xl">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-150 text-slate-600 font-bold text-xs uppercase">
-                      <th className="px-4 py-3 text-center w-12 bg-slate-100/50">លេខរៀង</th>
-                      <th className="px-4 py-3 w-40">ឈ្មោះសិស្សខ្មែរ</th>
-                      {activeConfigSubjects.map(sub => {
-                        const mx = sub.maxScore || (sub.coefficient * 50);
-                        return (
-                          <th key={sub.id} className="px-3 py-3 text-center min-w-[100px]">
-                            <div className="whitespace-nowrap">{sub.name}</div>
-                            <div className="text-[10px] text-slate-400 font-medium whitespace-nowrap mt-0.5">
-                              {mx} ពិន្ទុ - មេគុណ {sub.coefficient}
-                            </div>
-                          </th>
-                        );
-                      })}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {classStudents.map((s, idx) => (
-                      <tr key={s.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors text-xs font-semibold">
-                        <td className="px-4 py-3 text-center font-mono text-slate-400 bg-slate-50/10">{s.rollNumber || idx + 1}</td>
-                        <td className="px-4 py-3 font-bold text-slate-800">{s.nameKhmer}</td>
-                        
-                        {activeConfigSubjects.map(sub => {
-                          const val = editingScoresLocal[s.id]?.[sub.id] || '';
-                          const mx = sub.maxScore || (sub.coefficient * 50);
+            <>
+              {/* 4.1 MONTHLY SCORES MATRIX */}
+              {scoreSubTab === 'monthly' && (
+                <div className="space-y-4">
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap">
+                          <th className="px-3 py-3 text-center w-12 border-r border-emerald-600 sticky left-0 bg-emerald-700 z-10">ល.រ</th>
+                          <th className="px-4 py-3 min-w-[160px] border-r border-emerald-600 sticky left-12 bg-emerald-700 z-10">ឈ្មោះសិស្សខ្មែរ</th>
+                          {activeConfigSubjects.map(sub => {
+                            const mx = sub.maxScore || (sub.coefficient * 50);
+                            return (
+                              <th key={sub.id} className="px-2.5 py-2.5 text-center min-w-[92px] border-r border-emerald-600">
+                                <div className="whitespace-nowrap">{sub.name}</div>
+                                <div className="text-[10px] text-emerald-100 font-medium whitespace-nowrap mt-0.5">
+                                  ({mx})
+                                </div>
+                              </th>
+                            );
+                          })}
+                          <th className="px-3 py-3 text-center min-w-[85px] border-r border-emerald-600 bg-emerald-800">ពិន្ទុសរុប</th>
+                          <th className="px-3 py-3 text-center min-w-[85px] border-r border-emerald-600 bg-emerald-800">មធ្យមភាគ</th>
+                          <th className="px-3 py-3 text-center min-w-[75px] border-r border-emerald-600 bg-emerald-800">ចំណាត់ថ្នាក់</th>
+                          <th className="px-3 py-3 text-center min-w-[75px] bg-emerald-800">និទ្ទេស</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {classStudents.map((s, idx) => {
+                          const rowSummary = monthlyLiveSummary[s.id];
                           return (
-                            <td key={sub.id} className="px-3 py-2">
-                              <input
-                                type="text"
-                                value={val}
-                                onChange={e => {
-                                  const cpy = { ...editingScoresLocal };
-                                  if (!cpy[s.id]) cpy[s.id] = {};
-                                  cpy[s.id][sub.id] = e.target.value;
-                                  setEditingScoresLocal(cpy);
-                                }}
-                                placeholder={`0-${mx}`}
-                                className="w-full px-2 py-1 bg-slate-50 border border-slate-200 text-center text-xs font-semibold rounded-md focus:bg-white focus:border-teal-500 outline-none"
-                              />
-                            </td>
+                            <tr key={s.id} className="hover:bg-slate-50/70 transition-colors text-xs font-semibold">
+                              <td className="px-3 py-2.5 text-center font-mono text-slate-500 border-r border-slate-100 sticky left-0 bg-white">
+                                {s.rollNumber || idx + 1}
+                              </td>
+                              <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 sticky left-12 bg-white whitespace-nowrap">
+                                {s.nameKhmer}
+                              </td>
+                              {activeConfigSubjects.map(sub => {
+                                const val = editingScoresLocal[s.id]?.[sub.id] || '';
+                                const mx = sub.maxScore || (sub.coefficient * 50);
+                                const numVal = parseFloat(val);
+                                const isOverMax = !isNaN(numVal) && numVal > mx;
+                                return (
+                                  <td key={sub.id} className="px-1.5 py-1.5 border-r border-slate-100">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={mx}
+                                      step="0.25"
+                                      value={val}
+                                      onChange={e => {
+                                        const cpy = { ...editingScoresLocal };
+                                        if (!cpy[s.id]) cpy[s.id] = {};
+                                        cpy[s.id][sub.id] = e.target.value;
+                                        setEditingScoresLocal(cpy);
+                                      }}
+                                      placeholder={`0-${mx}`}
+                                      className={`w-full px-2 py-1.5 border text-center text-xs font-bold rounded-lg outline-none transition-colors ${
+                                        isOverMax
+                                          ? 'bg-rose-50 border-rose-400 text-rose-700'
+                                          : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-teal-500 text-slate-800'
+                                      }`}
+                                    />
+                                  </td>
+                                );
+                              })}
+                              <td className="px-3 py-2 text-center font-mono font-bold text-slate-700 border-r border-slate-100 bg-slate-50/40">
+                                {rowSummary?.hasAny ? rowSummary.total : '-'}
+                              </td>
+                              <td className="px-3 py-2 text-center font-mono font-extrabold text-teal-700 border-r border-slate-100 bg-teal-50/30">
+                                {rowSummary?.hasAny ? rowSummary.average.toFixed(2) : '-'}
+                              </td>
+                              <td className="px-3 py-2 text-center font-mono font-bold text-violet-700 border-r border-slate-100">
+                                {rowSummary?.rank ?? '-'}
+                              </td>
+                              <td className="px-3 py-2 text-center font-bold text-slate-800">
+                                {rowSummary?.grade || '-'}
+                              </td>
+                            </tr>
                           );
                         })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                      </tbody>
+                    </table>
+                  </div>
 
-              <div className="flex justify-end pt-2">
-                <button
-                  onClick={handleSaveScoresMatrix}
-                  className="px-6 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
-                >
-                  <Save className="w-4 h-4" />
-                  សុពលភាពតារាងពិន្ទុ {selectedScoreMonth}
-                </button>
-              </div>
-            </div>
+                  <div className="flex justify-end pt-2">
+                    <button
+                      onClick={handleSaveScoresMatrix}
+                      className="px-6 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
+                    >
+                      <Save className="w-4 h-4" />
+                      រក្សាទុកពិន្ទុប្រចាំខែ ({selectedScoreMonth})
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 4.2 SEMESTER SCORES MATRIX */}
+              {scoreSubTab === 'semester' && (
+                <div className="space-y-4">
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap">
+                          <th className="px-3 py-3 text-center w-12 border-r border-emerald-600 sticky left-0 bg-emerald-700 z-10">ល.រ</th>
+                          <th className="px-4 py-3 min-w-[160px] border-r border-emerald-600 sticky left-12 bg-emerald-700 z-10">ឈ្មោះសិស្សខ្មែរ</th>
+                          {activeConfigSubjects.map(sub => {
+                            const mx = sub.maxScore || (sub.coefficient * 50);
+                            return (
+                              <th key={sub.id} className="px-2.5 py-2.5 text-center min-w-[92px] border-r border-emerald-600">
+                                <div className="whitespace-nowrap">{sub.name}</div>
+                                <div className="text-[10px] text-emerald-100 font-medium whitespace-nowrap mt-0.5">
+                                  ({mx})
+                                </div>
+                              </th>
+                            );
+                          })}
+                          <th className="px-3 py-3 text-center min-w-[90px] border-r border-emerald-600 bg-emerald-800">សរុបប្រឡង</th>
+                          <th className="px-3 py-3 text-center min-w-[95px] border-r border-emerald-600 bg-emerald-800">ម.ប្រឡងឆមាស</th>
+                          <th className="px-3 py-3 text-center min-w-[95px] border-r border-emerald-600 bg-emerald-800">ម.ខែប្រចាំឆមាស</th>
+                          <th className="px-3 py-3 text-center min-w-[95px] border-r border-emerald-600 bg-emerald-900">ម.ប្រចាំឆមាស</th>
+                          <th className="px-3 py-3 text-center min-w-[75px] border-r border-emerald-600 bg-emerald-900">ចំណាត់ថ្នាក់</th>
+                          <th className="px-3 py-3 text-center min-w-[75px] bg-emerald-900">និទ្ទេស</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {classStudents.map((s, idx) => {
+                          const semSummary = semesterLiveSummary[s.id];
+                          return (
+                            <tr key={s.id} className="hover:bg-slate-50/70 transition-colors text-xs font-semibold">
+                              <td className="px-3 py-2.5 text-center font-mono text-slate-500 border-r border-slate-100 sticky left-0 bg-white">
+                                {s.rollNumber || idx + 1}
+                              </td>
+                              <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 sticky left-12 bg-white whitespace-nowrap">
+                                {s.nameKhmer}
+                              </td>
+                              {activeConfigSubjects.map(sub => {
+                                const val = editingSemesterScoresLocal[s.id]?.[sub.id] || '';
+                                const mx = sub.maxScore || (sub.coefficient * 50);
+                                const numVal = parseFloat(val);
+                                const isOverMax = !isNaN(numVal) && numVal > mx;
+                                return (
+                                  <td key={sub.id} className="px-1.5 py-1.5 border-r border-slate-100">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={mx}
+                                      step="0.25"
+                                      value={val}
+                                      onChange={e => {
+                                        const cpy = { ...editingSemesterScoresLocal };
+                                        if (!cpy[s.id]) cpy[s.id] = {};
+                                        cpy[s.id][sub.id] = e.target.value;
+                                        setEditingSemesterScoresLocal(cpy);
+                                      }}
+                                      placeholder={`0-${mx}`}
+                                      className={`w-full px-2 py-1.5 border text-center text-xs font-bold rounded-lg outline-none transition-colors ${
+                                        isOverMax
+                                          ? 'bg-rose-50 border-rose-400 text-rose-700'
+                                          : 'bg-slate-50 border-slate-200 focus:bg-white focus:border-teal-500 text-slate-800'
+                                      }`}
+                                    />
+                                  </td>
+                                );
+                              })}
+                              <td className="px-3 py-2 text-center font-mono font-bold text-slate-700 border-r border-slate-100 bg-slate-50/40">
+                                {semSummary?.examTotal ? semSummary.examTotal : '-'}
+                              </td>
+                              <td className="px-3 py-2 text-center font-mono font-bold text-sky-700 border-r border-slate-100">
+                                {semSummary?.examAvg ? semSummary.examAvg.toFixed(2) : '-'}
+                              </td>
+                              <td className="px-3 py-2 text-center font-mono font-bold text-indigo-700 border-r border-slate-100">
+                                {semSummary?.monthlyAvg ? semSummary.monthlyAvg.toFixed(2) : '-'}
+                              </td>
+                              <td className="px-3 py-2 text-center font-mono font-extrabold text-teal-700 border-r border-slate-100 bg-teal-50/40">
+                                {semSummary?.hasAny ? semSummary.semAvg.toFixed(2) : '-'}
+                              </td>
+                              <td className="px-3 py-2 text-center font-mono font-bold text-violet-700 border-r border-slate-100">
+                                {semSummary?.rank ?? '-'}
+                              </td>
+                              <td className="px-3 py-2 text-center font-bold text-slate-800">
+                                {semSummary?.grade || '-'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="flex justify-end pt-2">
+                    <button
+                      onClick={handleSaveSemesterScoresMatrix}
+                      className="px-6 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
+                    >
+                      <Save className="w-4 h-4" />
+                      រក្សាទុកពិន្ទុប្រឡង ({selectedSemester})
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 4.3 ANNUAL AVERAGE REPORT */}
+              {scoreSubTab === 'annual' && (
+                <div className="space-y-4">
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap">
+                          <th rowSpan={2} className="px-3 py-3 text-center w-12 border-r border-emerald-600">ល.រ</th>
+                          <th rowSpan={2} className="px-3 py-3 text-center border-r border-emerald-600">អត្តលេខ</th>
+                          <th rowSpan={2} className="px-4 py-3 min-w-[150px] border-r border-emerald-600">ឈ្មោះសិស្សខ្មែរ</th>
+                          <th rowSpan={2} className="px-3 py-3 text-center border-r border-emerald-600">ភេទ</th>
+                          <th colSpan={3} className="px-3 py-2 text-center border-r border-b border-emerald-600 bg-emerald-800">ឆមាសទី១</th>
+                          <th colSpan={3} className="px-3 py-2 text-center border-r border-b border-emerald-600 bg-emerald-800">ឆមាសទី២</th>
+                          <th rowSpan={2} className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-900">មធ្យមភាគប្រចាំឆ្នាំ</th>
+                          <th rowSpan={2} className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-900">ចំណាត់ថ្នាក់</th>
+                          <th rowSpan={2} className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-900">និទ្ទេស</th>
+                          <th rowSpan={2} className="px-3 py-3 text-center bg-emerald-900">លទ្ធផល</th>
+                        </tr>
+                        <tr className="bg-emerald-600 text-white font-bold text-[11px] whitespace-nowrap">
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500">ម.ខែ</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500">ម.ប្រឡង</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 bg-emerald-700/70">ម.ឆមាស១</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500">ម.ខែ</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500">ម.ប្រឡង</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 bg-emerald-700/70">ម.ឆមាស២</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {annualReport.map((item, idx) => (
+                          <tr key={item.student.id} className="hover:bg-slate-50/70 transition-colors text-xs font-semibold">
+                            <td className="px-3 py-2.5 text-center font-mono text-slate-500 border-r border-slate-100">
+                              {item.student.rollNumber || idx + 1}
+                            </td>
+                            <td className="px-3 py-2.5 text-center font-mono text-teal-600 border-r border-slate-100">
+                              {item.student.studentIdCard}
+                            </td>
+                            <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 whitespace-nowrap">
+                              {item.student.nameKhmer}
+                            </td>
+                            <td className="px-3 py-2.5 text-center border-r border-slate-100">
+                              <span className={`px-2 py-0.5 rounded-sm text-[10px] font-bold ${
+                                item.student.gender === 'ប្រុស' ? 'bg-sky-50 text-sky-700' : 'bg-pink-50 text-pink-700'
+                              }`}>
+                                {item.student.gender}
+                              </span>
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-slate-600 border-r border-slate-100">
+                              {item.s1MonthlyAvg > 0 ? item.s1MonthlyAvg.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-slate-600 border-r border-slate-100">
+                              {item.s1ExamAvg > 0 ? item.s1ExamAvg.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center font-mono font-bold text-sky-700 border-r border-slate-100 bg-sky-50/30">
+                              {item.hasS1 ? item.sem1Avg.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-slate-600 border-r border-slate-100">
+                              {item.s2MonthlyAvg > 0 ? item.s2MonthlyAvg.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-slate-600 border-r border-slate-100">
+                              {item.s2ExamAvg > 0 ? item.s2ExamAvg.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-2.5 py-2.5 text-center font-mono font-bold text-indigo-700 border-r border-slate-100 bg-indigo-50/30">
+                              {item.hasS2 ? item.sem2Avg.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-3 py-2.5 text-center font-mono font-extrabold text-teal-700 border-r border-slate-100 bg-teal-50/40 text-sm">
+                              {item.hasAnnual ? item.annualAvg.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-3 py-2.5 text-center font-mono font-bold text-violet-700 border-r border-slate-100">
+                              {item.rank ?? '-'}
+                            </td>
+                            <td className="px-3 py-2.5 text-center font-bold text-slate-800 border-r border-slate-100">
+                              {item.grade}
+                            </td>
+                            <td className="px-3 py-2.5 text-center whitespace-nowrap">
+                              {item.hasAnnual ? (
+                                <span className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+                                  item.isPassed ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
+                                }`}>
+                                  {item.isPassed ? 'ឡើងថ្នាក់' : 'ធ្លាក់'}
+                                </span>
+                              ) : '-'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
 
-      {/* 5. STUDENT ATTENDANCE TAB - គ្រប់គ្រងវត្តមានសិស្ស */}
-      {activeTab === 'attendance' && (
-        <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-3">
-            <div className="space-y-0.5">
-              <h2 className="font-bold text-slate-800 text-lg">គ្រប់គ្រងវត្តមានសិស្ស ({selectedScoreMonth})</h2>
-              <p className="text-slate-500 text-xs">ជ្រើសរើសថ្ងៃខែ ដើម្បីកត់ត្រាច្បាប់ និងអវត្តមានសម្រាប់សិស្សនីមួយៗ</p>
-            </div>
+      {/* 5. STUDENT ATTENDANCE TAB - វត្តមានសិស្ស */}
+      {activeTab === 'attendance' && (() => {
+        const filteredAttStudents = classStudents.filter(s =>
+          !attendanceSearchTerm.trim() ||
+          s.nameKhmer.includes(attendanceSearchTerm.trim()) ||
+          s.nameLatin.toLowerCase().includes(attendanceSearchTerm.toLowerCase()) ||
+          s.studentIdCard.toLowerCase().includes(attendanceSearchTerm.toLowerCase())
+        );
 
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500">កាលបរិច្ឆេទថ្ងៃ៖</span>
-                <input
-                  type="date"
-                  value={attendanceDate}
-                  onChange={e => setAttendanceDate(e.target.value)}
-                  className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:bg-white"
-                />
-              </div>
+        const countForMonths = (studentId: string, monthsList: string[], semFilter?: 'ឆមាសទី១' | 'ឆមាសទី២') => {
+          const recs = studentAttendance.filter(a => {
+            if (a.studentId !== studentId) return false;
+            if (monthsList.length > 0 && monthsList.includes(a.month)) return true;
+            if (semFilter && a.semester === semFilter) return true;
+            return false;
+          });
+          const present = recs.filter(r => r.status === 'វត្តមាន').length;
+          const excused = recs.filter(r => r.status === 'អវត្តមានមានច្បាប់').length;
+          const unexcused = recs.filter(r => r.status === 'អវត្តមានគ្មានច្បាប់').length;
+          const total = present + excused + unexcused;
+          const rate = total > 0 ? parseFloat(((present / total) * 100).toFixed(1)) : 100;
+          return { present, excused, unexcused, totalAbsent: excused + unexcused, total, rate };
+        };
 
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500">ខែ៖</span>
-                <select
-                  value={selectedScoreMonth}
-                  onChange={e => setSelectedScoreMonth(e.target.value)}
-                  className="px-3 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-teal-700 outline-none"
-                >
-                  {allAttendanceMonths.map(mon => (
-                    <option key={mon} value={mon}>{mon}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
+        const activeSemMonths = selectedAttendanceSemester === 'ឆមាសទី១' ? sem1AttendanceMonths : sem2AttendanceMonths;
 
-          <div className="overflow-x-auto border border-slate-100 rounded-xl">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-150 text-slate-600 font-bold text-xs uppercase">
-                  <th className="px-4 py-3 text-center w-12">លេខរៀង</th>
-                  <th className="px-4 py-3 w-40">ឈ្មោះសិស្សខ្មែរ</th>
-                  <th className="px-4 py-3 text-center">ស្ថានភាពវត្តមាន</th>
-                  <th className="px-4 py-3">កំណត់ចំណាំ / មូលហេតុ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {classStudents.map((s, idx) => {
-                  const sAtt = studentAttendance.find(a => a.studentId === s.id && a.date === attendanceDate);
-                  return (
-                    <tr key={s.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors text-xs font-semibold">
-                      <td className="px-4 py-3 text-center font-mono text-slate-400">{s.rollNumber || idx + 1}</td>
-                      <td className="px-4 py-3 font-bold text-slate-800">{s.nameKhmer}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex justify-center items-center gap-1.5">
-                          <button
-                            onClick={() => handleMarkStudentAttendance(s.id, 'វត្តមាន')}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${
-                              sAtt?.status === 'វត្តមាន' || !sAtt
-                                ? 'bg-emerald-605 bg-emerald-600 text-white shadow-xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                            }`}
-                          >
-                            វត្តមាន (វ)
-                          </button>
-                          <button
-                            onClick={() => handleMarkStudentAttendance(s.id, 'អវត្តមានមានច្បាប់')}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${
-                              sAtt?.status === 'អវត្តមានមានច្បាប់'
-                                ? 'bg-sky-600 text-white shadow-xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                            }`}
-                          >
-                            ច្បាប់ (ច)
-                          </button>
-                          <button
-                            onClick={() => handleMarkStudentAttendance(s.id, 'អវត្តមានគ្មានច្បាប់')}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${
-                              sAtt?.status === 'អវត្តមានគ្មានច្បាប់'
-                                ? 'bg-rose-605 bg-rose-600 text-white shadow-xs'
-                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                            }`}
-                          >
-                            អត់ច្បាប់ (អ)
-                          </button>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <input
-                          type="text"
-                          value={sAtt?.notes || ''}
-                          onChange={e => handleMarkStudentAttendance(s.id, sAtt?.status || 'វត្តមាន', e.target.value)}
-                          placeholder="ទិន្នន័យចំណាំបន្ថែម..."
-                          className="w-full px-2 py-1 bg-slate-50 border border-slate-200 text-xs rounded-md focus:bg-white outline-none"
-                        />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* 6. RESULTS & CERTIFICATE SHEET - លទ្ធផលសិក្សា  */}
-      {activeTab === 'results' && (
-        <div className="space-y-6">
-          <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm space-y-4">
-            <h2 className="font-bold text-slate-800 text-base border-b pb-3 border-slate-100 flex items-center gap-2">
-              <Award className="w-5 h-5 text-teal-600 font-semibold" />
-              តារាងចំណាត់ថ្នាក់សរុប (មធ្យមភាគប្រចាំខែ {activeConfigMonths.join(', ')})
-            </h2>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold text-xs uppercase">
-                    <th className="px-4 py-3 text-center">ចំណាត់ថ្នាក់</th>
-                    <th className="px-4 py-3 text-center">អត្តលេខ</th>
-                    <th className="px-4 py-3">ឈ្មោះខ្មែរ</th>
-                    <th className="px-4 py-3">ឈ្មោះឡាតាំង</th>
-                    <th className="px-3 py-3 text-center">ភេទ</th>
-                    <th className="px-4 py-3 text-right">ពិន្ទុបូកសរុប</th>
-                    <th className="px-4 py-3 text-center">មធ្យមពិន្ទុ</th>
-                    <th className="px-4 py-3 text-center">ស្ថានភាព</th>
-                    <th className="px-4 py-3 text-right">ប័ណ្ណសរសើរ</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {academicCalculationsReport.map((item) => (
-                    <tr 
-                      key={item.student.id} 
-                      className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors text-xs text-slate-700 font-bold"
-                    >
-                      <td className="px-4 py-3 text-center">
-                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
-                          item.rank === 1 ? 'bg-amber-100 text-amber-800 font-mono ring-2 ring-amber-300' :
-                          item.rank === 2 ? 'bg-slate-200 text-slate-800 font-mono' :
-                          item.rank === 3 ? 'bg-amber-50 text-amber-700 font-mono' : 'text-slate-400 font-mono'
-                        }`}>
-                          {item.rank}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-center font-mono text-teal-600 bg-slate-50/20">{item.student.studentIdCard}</td>
-                      <td className="px-4 py-3 text-slate-800">{item.student.nameKhmer}</td>
-                      <td className="px-4 py-3 uppercase text-slate-400 font-mono">{item.student.nameLatin}</td>
-                      <td className="px-3 py-3 text-center">
-                        <span className={`px-2 py-0.5 rounded-sm text-[10px] ${
-                          item.student.gender === 'ប្រុស' ? 'bg-sky-50 text-sky-700' : 'bg-pink-50 text-pink-700'
-                        }`}>
-                          {item.student.gender}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-slate-800 text-right">{item.totalPoints.toFixed(1)}</td>
-                      <td className="px-4 py-3 text-center font-mono font-bold text-teal-700 text-sm">{item.average}</td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                          item.average >= 25 ? 'bg-emerald-105 bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-                        }`}>
-                          {item.average >= 25 ? 'ឡើងថ្នាក់' : 'រងចាំប្រឡងឡើងវិញ'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={() => {
-                            setCertificateStudent(item.student);
-                            setCertificateRank(String(item.rank));
-                          }}
-                          className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-700 hover:text-white rounded-lg text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ml-auto"
-                        >
-                          <Award className="w-3.5 h-3.5" />
-                          ចេញប័ណ្ណសរសើរ
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Honor Roll listing */}
-            <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm space-y-4">
-              <h3 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                <Star className="w-5 h-5 text-amber-500 fill-amber-300" />
-                តារាងកិត្តិយស (Honor Roll - មធ្យមភាគ្គ ≥ ៣៨ ពិន្ទុ)
+        return (
+          <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 print:border-none print:shadow-none print:p-0">
+            {/* Print Header */}
+            <div className="hidden print:block text-center space-y-1 pb-3 border-b border-slate-300">
+              <p className="text-xs font-bold">ព្រះរាជាណាចក្រកម្ពុជា · ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+              <p className="text-xs font-bold text-left">{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+              <h3 className="text-base font-extrabold pt-1">
+                {attendanceSubTab === 'monthly' && `បញ្ជីវត្តមានសិស្សប្រចាំខែ ${selectedAttendanceMonth}`}
+                {attendanceSubTab === 'semester' && `សរុបវត្តមានសិស្សប្រចាំ${selectedAttendanceSemester}`}
+                {attendanceSubTab === 'annual' && 'សរុបវត្តមានសិស្សប្រចាំឆ្នាំ'}
               </h3>
-              
-              {honorRollStudents.length === 0 ? (
-                <p className="text-xs text-slate-400 italic py-6 text-center">មិនទាន់មានសិស្សគំរូ និងនិទ្ទេសល្អគ្រប់គ្រាន់ប្រឡងជាប់ថ្នាក់កិត្តិយសនៅឡើយ។</p>
-              ) : (
-                <div className="space-y-2">
-                  {honorRollStudents.map(h => (
-                    <div key={h.student.id} className="p-3 bg-amber-50/40 rounded-xl border border-amber-100 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center text-amber-700 font-extrabold text-xs">
-                          {h.rank}
-                        </div>
-                        <div>
-                          <p className="font-bold text-slate-800 text-xs">{h.student.nameKhmer}</p>
-                          <span className="text-[10px] text-slate-400 font-semibold">{h.student.studentIdCard}</span>
-                        </div>
+              <p className="text-xs">{toArabicClassnameWithPrefix(classroom.name)} · ឆ្នាំសិក្សា {config.academicYear}</p>
+            </div>
+
+            {/* Header & Controls */}
+            <div className="print:hidden flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+              <div className="space-y-0.5">
+                <h2 className="font-bold text-slate-800 text-base sm:text-lg flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-teal-600 shrink-0" />
+                  <span>
+                    {attendanceSubTab === 'monthly' && `វត្តមានប្រចាំខែ (${selectedAttendanceMonth})`}
+                    {attendanceSubTab === 'semester' && `វត្តមានប្រចាំឆមាស (${selectedAttendanceSemester})`}
+                    {attendanceSubTab === 'annual' && 'វត្តមានប្រចាំឆ្នាំ'}
+                  </span>
+                </h2>
+                <p className="text-slate-500 text-xs flex items-center gap-2">
+                  <span>{toArabicClassnameWithPrefix(classroom.name)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {attendanceSubTab === 'monthly' && 'កត់ត្រាវត្តមានប្រចាំថ្ងៃ និងបូកសរុបប្រចាំខែសម្រាប់សិស្សម្នាក់ៗ'}
+                    {attendanceSubTab === 'semester' && 'តារាងបូកសរុបវត្តមាន ច្បាប់ និងអវត្តមានគ្មានច្បាប់តាមខែក្នុងឆមាស'}
+                    {attendanceSubTab === 'annual' && 'តារាងបូកសរុបវត្តមានឆមាសទី១ ឆមាសទី២ និងពេញមួយឆ្នាំសិក្សា'}
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={attendanceSearchTerm}
+                    onChange={e => setAttendanceSearchTerm(e.target.value)}
+                    placeholder="ស្វែងរកសិស្ស..."
+                    className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-teal-500 w-40"
+                  />
+                </div>
+
+                {attendanceSubTab === 'monthly' && (
+                  <>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-500">ថ្ងៃ៖</span>
+                      <input
+                        type="date"
+                        value={attendanceDate}
+                        onChange={e => setAttendanceDate(e.target.value)}
+                        className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-teal-500"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-500">ខែ៖</span>
+                      <select
+                        value={selectedAttendanceMonth}
+                        onChange={e => setSelectedAttendanceMonth(e.target.value)}
+                        className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-teal-700 outline-none cursor-pointer focus:border-teal-500"
+                      >
+                        <optgroup label="ឆមាសទី១">
+                          {sem1AttendanceMonths.map(mon => (
+                            <option key={`att-s1-${mon}`} value={mon}>{mon}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="ឆមាសទី២">
+                          {sem2AttendanceMonths.map(mon => (
+                            <option key={`att-s2-${mon}`} value={mon}>{mon}</option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleMarkAllAttendancePresent}
+                      className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      វត្តមានទាំងអស់
+                    </button>
+                  </>
+                )}
+
+                {attendanceSubTab === 'semester' && (
+                  <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                    {(['ឆមាសទី១', 'ឆមាសទី២'] as const).map(sem => (
+                      <button
+                        key={sem}
+                        type="button"
+                        onClick={() => setSelectedAttendanceSemester(sem)}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                          selectedAttendanceSemester === sem
+                            ? 'bg-teal-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {sem}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  បោះពុម្ព
+                </button>
+              </div>
+            </div>
+
+            {classStudents.length === 0 ? (
+              <div className="p-10 text-center text-slate-400 text-xs font-semibold">
+                សូមបញ្ចូលសិស្សានុសិស្សមកកាន់ថ្នាក់រៀននេះជាមុនសិន!
+              </div>
+            ) : (
+              <>
+                {/* 5.1 វត្តមានប្រចាំខែ (Daily Entry + Monthly Totals) */}
+                {attendanceSubTab === 'monthly' && (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                          <th className="px-3 py-3 text-center w-12 border-r border-emerald-600 print:border-slate-300">ល.រ</th>
+                          <th className="px-4 py-3 min-w-[150px] border-r border-emerald-600 print:border-slate-300">គោត្តនាម-នាម</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 print:border-slate-300">ភេទ</th>
+                          <th className="print:hidden px-4 py-3 text-center border-r border-emerald-600">កត់ត្រាវត្តមាន ({attendanceDate})</th>
+                          <th className="print:hidden px-4 py-3 min-w-[160px] border-r border-emerald-600">កំណត់ចំណាំ / មូលហេតុ</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">វត្តមាន (វ)</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ច្បាប់ (ច)</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">អត់ច្បាប់ (អ)</th>
+                          <th className="px-3 py-3 text-center bg-emerald-900 print:bg-slate-200">សរុបអវត្តមាន</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 print:divide-slate-300">
+                        {filteredAttStudents.map((s, idx) => {
+                          const sAtt = studentAttendance.find(a => a.studentId === s.id && a.date === attendanceDate);
+                          const monStats = countForMonths(s.id, [selectedAttendanceMonth]);
+                          return (
+                            <tr key={s.id} className="hover:bg-slate-50/70 transition-colors text-xs font-semibold">
+                              <td className="px-3 py-2.5 text-center font-mono tabular-nums text-slate-500 border-r border-slate-100 print:border-slate-300">
+                                {s.rollNumber || idx + 1}
+                              </td>
+                              <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 whitespace-nowrap print:border-slate-300">
+                                {s.nameKhmer}
+                              </td>
+                              <td className="px-3 py-2.5 text-center border-r border-slate-100 print:border-slate-300">
+                                {s.gender}
+                              </td>
+                              <td className="print:hidden px-3 py-2 border-r border-slate-100">
+                                <div className="flex justify-center items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMarkStudentAttendance(s.id, 'វត្តមាន')}
+                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                                      sAtt?.status === 'វត្តមាន'
+                                        ? 'bg-emerald-600 text-white shadow-2xs'
+                                        : !sAtt
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    វត្តមាន (វ)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMarkStudentAttendance(s.id, 'អវត្តមានមានច្បាប់')}
+                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                                      sAtt?.status === 'អវត្តមានមានច្បាប់'
+                                        ? 'bg-sky-600 text-white shadow-2xs'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    ច្បាប់ (ច)
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleMarkStudentAttendance(s.id, 'អវត្តមានគ្មានច្បាប់')}
+                                    className={`px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                                      sAtt?.status === 'អវត្តមានគ្មានច្បាប់'
+                                        ? 'bg-rose-600 text-white shadow-2xs'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    អត់ច្បាប់ (អ)
+                                  </button>
+                                </div>
+                              </td>
+                              <td className="print:hidden px-3 py-2 border-r border-slate-100">
+                                <input
+                                  type="text"
+                                  value={sAtt?.notes || ''}
+                                  onChange={e => handleMarkStudentAttendance(s.id, sAtt?.status || 'វត្តមាន', e.target.value)}
+                                  placeholder="មូលហេតុ..."
+                                  className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 text-xs rounded-lg focus:bg-white focus:border-teal-500 outline-none"
+                                />
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-emerald-700 border-r border-slate-100 bg-emerald-50/20 print:border-slate-300">
+                                {monStats.present}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-sky-700 border-r border-slate-100 print:border-slate-300">
+                                {monStats.excused}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-rose-600 border-r border-slate-100 print:border-slate-300">
+                                {monStats.unexcused}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono tabular-nums font-extrabold text-slate-800 bg-slate-50/60 print:border-slate-300">
+                                {monStats.totalAbsent}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* 5.2 វត្តមានប្រចាំឆមាស (Semester Summary by Month) */}
+                {attendanceSubTab === 'semester' && (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                          <th rowSpan={2} className="px-3 py-2.5 text-center w-12 border-r border-emerald-600 print:border-slate-300">ល.រ</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 print:border-slate-300">អត្តលេខ</th>
+                          <th rowSpan={2} className="px-4 py-2.5 min-w-[150px] border-r border-emerald-600 print:border-slate-300">គោត្តនាម-នាម</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 print:border-slate-300">ភេទ</th>
+                          <th colSpan={Math.max(activeSemMonths.length, 1)} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">
+                            អវត្តមានតាមខែ ({selectedAttendanceSemester} · ច/អ)
+                          </th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 bg-emerald-900 print:bg-slate-200 print:border-slate-300">វត្តមាន</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 bg-emerald-900 print:bg-slate-200 print:border-slate-300">មានច្បាប់ (ច)</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 bg-emerald-900 print:bg-slate-200 print:border-slate-300">គ្មានច្បាប់ (អ)</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 bg-emerald-900 print:bg-slate-200 print:border-slate-300">សរុបអវត្តមាន</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center bg-emerald-900 print:bg-slate-200">% វត្តមាន</th>
+                        </tr>
+                        <tr className="bg-emerald-600 text-white font-bold text-[11px] whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                          {activeSemMonths.length > 0 ? activeSemMonths.map(mon => (
+                            <th key={`sem-h-${mon}`} className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">
+                              {mon}
+                            </th>
+                          )) : (
+                            <th className="px-2.5 py-1.5 text-center border-r border-emerald-500">-</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 tabular-nums font-semibold text-xs">
+                        {filteredAttStudents.map((s, idx) => {
+                          const semStats = countForMonths(s.id, activeSemMonths, selectedAttendanceSemester);
+                          return (
+                            <tr key={s.id} className="hover:bg-slate-50/70">
+                              <td className="px-3 py-2.5 text-center font-mono text-slate-500 border-r border-slate-100 print:border-slate-300">
+                                {s.rollNumber || idx + 1}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono text-teal-600 border-r border-slate-100 print:border-slate-300">
+                                {s.studentIdCard || '-'}
+                              </td>
+                              <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 whitespace-nowrap print:border-slate-300">
+                                {s.nameKhmer}
+                              </td>
+                              <td className="px-3 py-2.5 text-center border-r border-slate-100 print:border-slate-300">
+                                {s.gender}
+                              </td>
+                              {activeSemMonths.length > 0 ? activeSemMonths.map(mon => {
+                                const mStats = countForMonths(s.id, [mon]);
+                                return (
+                                  <td key={`sem-c-${s.id}-${mon}`} className="px-2.5 py-2.5 text-center font-mono border-r border-slate-100 print:border-slate-300">
+                                    {mStats.totalAbsent > 0 ? (
+                                      <span>
+                                        <span className="text-sky-700">{mStats.excused}</span>
+                                        <span className="text-slate-300">/</span>
+                                        <span className="text-rose-600">{mStats.unexcused}</span>
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-300">-</span>
+                                    )}
+                                  </td>
+                                );
+                              }) : (
+                                <td className="px-2.5 py-2.5 text-center text-slate-300 border-r border-slate-100">-</td>
+                              )}
+                              <td className="px-3 py-2.5 text-center font-mono font-bold text-emerald-700 border-r border-slate-100 bg-emerald-50/20 print:border-slate-300">
+                                {semStats.present}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold text-sky-700 border-r border-slate-100 print:border-slate-300">
+                                {semStats.excused}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold text-rose-600 border-r border-slate-100 print:border-slate-300">
+                                {semStats.unexcused}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono font-extrabold text-slate-800 border-r border-slate-100 bg-slate-50/50 print:border-slate-300">
+                                {semStats.totalAbsent}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold text-teal-700 print:border-slate-300">
+                                {semStats.total > 0 ? `${semStats.rate}%` : '-'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* 5.3 វត្តមានប្រចាំឆ្នាំ (Annual Attendance Summary) */}
+                {attendanceSubTab === 'annual' && (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                          <th rowSpan={2} className="px-3 py-2.5 text-center w-12 border-r border-emerald-600 print:border-slate-300">ល.រ</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 print:border-slate-300">អត្តលេខ</th>
+                          <th rowSpan={2} className="px-4 py-2.5 min-w-[150px] border-r border-emerald-600 print:border-slate-300">គោត្តនាម-នាម</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 print:border-slate-300">ភេទ</th>
+                          <th colSpan={3} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ឆមាសទី១</th>
+                          <th colSpan={3} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ឆមាសទី២</th>
+                          <th colSpan={5} className="px-3 py-1.5 text-center border-b border-emerald-600 bg-emerald-900 print:bg-slate-200 print:border-slate-300">សរុបប្រចាំឆ្នាំ</th>
+                        </tr>
+                        <tr className="bg-emerald-600 text-white font-bold text-[11px] whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">ច្បាប់</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">អត់ច្បាប់</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 bg-emerald-700/70 print:bg-slate-200 print:border-slate-300">សរុប</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">ច្បាប់</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">អត់ច្បាប់</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 bg-emerald-700/70 print:bg-slate-200 print:border-slate-300">សរុប</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">វត្តមាន</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">ច្បាប់</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">អត់ច្បាប់</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">សរុបអវត្តមាន</th>
+                          <th className="px-2.5 py-1.5 text-center print:border-slate-300">% វត្តមាន</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 tabular-nums font-semibold text-xs">
+                        {filteredAttStudents.map((s, idx) => {
+                          const s1 = countForMonths(s.id, sem1AttendanceMonths, 'ឆមាសទី១');
+                          const s2 = countForMonths(s.id, sem2AttendanceMonths, 'ឆមាសទី២');
+                          const totalPresent = s1.present + s2.present;
+                          const totalExcused = s1.excused + s2.excused;
+                          const totalUnexcused = s1.unexcused + s2.unexcused;
+                          const totalAbsent = totalExcused + totalUnexcused;
+                          const totalRecords = totalPresent + totalAbsent;
+                          const rate = totalRecords > 0 ? parseFloat(((totalPresent / totalRecords) * 100).toFixed(1)) : 0;
+
+                          return (
+                            <tr key={s.id} className="hover:bg-slate-50/70">
+                              <td className="px-3 py-2.5 text-center font-mono text-slate-500 border-r border-slate-100 print:border-slate-300">
+                                {s.rollNumber || idx + 1}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono text-teal-600 border-r border-slate-100 print:border-slate-300">
+                                {s.studentIdCard || '-'}
+                              </td>
+                              <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 whitespace-nowrap print:border-slate-300">
+                                {s.nameKhmer}
+                              </td>
+                              <td className="px-3 py-2.5 text-center border-r border-slate-100 print:border-slate-300">
+                                {s.gender}
+                              </td>
+                              <td className="px-2.5 py-2.5 text-center font-mono text-sky-700 border-r border-slate-100 print:border-slate-300">{s1.excused}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono text-rose-600 border-r border-slate-100 print:border-slate-300">{s1.unexcused}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono font-bold text-slate-800 border-r border-slate-100 bg-slate-50/40 print:border-slate-300">{s1.totalAbsent}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono text-sky-700 border-r border-slate-100 print:border-slate-300">{s2.excused}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono text-rose-600 border-r border-slate-100 print:border-slate-300">{s2.unexcused}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono font-bold text-slate-800 border-r border-slate-100 bg-slate-50/40 print:border-slate-300">{s2.totalAbsent}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono font-bold text-emerald-700 border-r border-slate-100 bg-emerald-50/20 print:border-slate-300">{totalPresent}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono font-bold text-sky-700 border-r border-slate-100 print:border-slate-300">{totalExcused}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono font-bold text-rose-600 border-r border-slate-100 print:border-slate-300">{totalUnexcused}</td>
+                              <td className="px-2.5 py-2.5 text-center font-mono font-extrabold text-slate-900 border-r border-slate-100 bg-slate-50/60 print:border-slate-300">{totalAbsent}</td>
+                              <td className="px-3 py-2.5 text-center font-mono font-bold text-teal-700 print:border-slate-300">
+                                {totalRecords > 0 ? `${rate}%` : '-'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* 6. RESULTS & REPORTS SUITE - លទ្ធផលសិក្សា */}
+      {activeTab === 'results' && (
+        <div className="space-y-5">
+          {/* Shared Period & Sub-View Header Bar (Hidden when printing) */}
+          <div className="print:hidden bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <h2 className="font-bold text-slate-800 text-base sm:text-lg flex items-center gap-2">
+                {resultsSubTab === 'ranking' && <Award className="w-5 h-5 text-teal-600 shrink-0" />}
+                {resultsSubTab === 'honor' && <Star className="w-5 h-5 text-amber-500 shrink-0" />}
+                {resultsSubTab === 'study_info' && <GraduationCap className="w-5 h-5 text-teal-600 shrink-0" />}
+                {resultsSubTab === 'report_card' && <FileText className="w-5 h-5 text-teal-600 shrink-0" />}
+                {resultsSubTab === 'sikha_karik' && <BookOpen className="w-5 h-5 text-teal-600 shrink-0" />}
+                {resultsSubTab === 'subject_stats' && <BarChart3 className="w-5 h-5 text-teal-600 shrink-0" />}
+                <span>
+                  {resultsSubTab === 'ranking' && 'តារាងចំណាត់ថ្នាក់'}
+                  {resultsSubTab === 'honor' && 'តារាងកិត្តិយស'}
+                  {resultsSubTab === 'study_info' && 'ព័ត៌មានសិក្សា'}
+                  {resultsSubTab === 'report_card' && 'ព្រឹត្តបត្រពិន្ទុ'}
+                  {resultsSubTab === 'sikha_karik' && 'សិក្ខាគារិក'}
+                  {resultsSubTab === 'subject_stats' && 'រាប់សិស្សតាមមុខវិជ្ជា'}
+                </span>
+              </h2>
+              <p className="text-xs text-slate-500 flex items-center gap-2">
+                <span>{toArabicClassnameWithPrefix(classroom.name)}</span>
+                <span aria-hidden="true">·</span>
+                <span>{resultsPeriodLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">សិស្សសរុប {classStudents.length} នាក់</span>
+              </p>
+            </div>
+
+            {/* Period Selector Controls */}
+            {resultsSubTab !== 'sikha_karik' && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                  {[
+                    { id: 'monthly', label: 'ប្រចាំខែ' },
+                    { id: 'sem1', label: 'ឆមាសទី១' },
+                    { id: 'sem2', label: 'ឆមាសទី២' },
+                    { id: 'annual', label: 'ប្រចាំឆ្នាំ' },
+                  ].map(p => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setResultsPeriodType(p.id as any)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        resultsPeriodType === p.id
+                          ? 'bg-teal-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
+                {resultsPeriodType === 'monthly' && (
+                  <select
+                    value={resultsMonth}
+                    onChange={e => setResultsMonth(e.target.value)}
+                    className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-teal-700 outline-none cursor-pointer focus:border-teal-500"
+                  >
+                    <optgroup label="ឆមាសទី១">
+                      {config.semester1Months.map(mon => (
+                        <option key={`r-s1-${mon}`} value={mon}>{mon}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="ឆមាសទី២">
+                      {config.semester2Months.map(mon => (
+                        <option key={`r-s2-${mon}`} value={mon}>{mon}</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                )}
+              </div>
+            )}
+          </div>
+
+          {classStudents.length === 0 ? (
+            <div className="bg-white p-12 rounded-2xl border border-slate-200/80 text-center text-slate-400 text-xs font-semibold">
+              មិនទាន់មានទិន្នន័យសិស្សនៅក្នុងថ្នាក់រៀននេះនៅឡើយទេ។ សូមបញ្ចូលសិស្សជាមុនសិន។
+            </div>
+          ) : (
+            <>
+              {/* 6.1 តារាងចំណាត់ថ្នាក់ (Ranking Table) */}
+              {resultsSubTab === 'ranking' && (() => {
+                const rankedOnly = resultsPeriodReport.filter(r => r.hasData);
+                const passedCount = rankedOnly.filter(r => r.isPassed).length;
+                const femaleCount = classStudents.filter(s => s.gender === 'ស្រី').length;
+                const classAvg = rankedOnly.length > 0
+                  ? (rankedOnly.reduce((sum, r) => sum + r.average, 0) / rankedOnly.length).toFixed(2)
+                  : '0.00';
+                const filteredRows = resultsPeriodReport.filter(r =>
+                  !resultsSearchTerm.trim() ||
+                  r.student.nameKhmer.includes(resultsSearchTerm.trim()) ||
+                  r.student.nameLatin.toLowerCase().includes(resultsSearchTerm.toLowerCase()) ||
+                  r.student.studentIdCard.toLowerCase().includes(resultsSearchTerm.toLowerCase())
+                );
+
+                return (
+                  <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 print:border-none print:shadow-none print:p-0">
+                    {/* Print Header */}
+                    <div className="hidden print:block text-center space-y-1 pb-4 border-b border-slate-300">
+                      <p className="text-xs font-bold">ព្រះរាជាណាចក្រកម្ពុជា · ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                      <p className="text-xs font-bold text-left">{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+                      <h3 className="text-base font-extrabold pt-2">តារាងចំណាត់ថ្នាក់សិស្ស {toArabicClassnameWithPrefix(classroom.name)}</h3>
+                      <p className="text-xs">{resultsPeriodLabel} · ឆ្នាំសិក្សា {config.academicYear}</p>
+                    </div>
+
+                    {/* Toolbar + Clean KPIs */}
+                    <div className="print:hidden flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                      <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 tabular-nums">
+                        <span>សិស្សសរុប <strong className="text-slate-900">{classStudents.length}</strong> នាក់ (ស្រី {femaleCount})</span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>ជាប់មធ្យមភាគ <strong className="text-emerald-700">{passedCount}</strong>/{rankedOnly.length}</span>
+                        <span className="text-slate-300" aria-hidden="true">|</span>
+                        <span>មធ្យមភាគថ្នាក់ <strong className="text-teal-700">{classAvg}</strong></span>
                       </div>
-                      <div className="text-right">
-                        <span className="text-xs font-bold text-amber-700 bg-amber-100/50 px-2.5 py-1 rounded-md">
-                          ពិន្ទុ៖ {h.average}
-                        </span>
+
+                      <div className="flex items-center gap-2">
+                        <div className="relative">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={resultsSearchTerm}
+                            onChange={e => setResultsSearchTerm(e.target.value)}
+                            placeholder="ស្វែងរកសិស្ស..."
+                            className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-teal-500 w-44"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => window.print()}
+                          className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          បោះពុម្ព
+                        </button>
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
 
-            {/* Certificate Merit print controller */}
-            <div className="bg-white p-5 rounded-xl border border-slate-100 shadow-sm space-y-4">
-              <h3 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                <Printer className="w-5 h-5 text-indigo-600" />
-                ប័ណ្ណសរសើរ / លិខិតកោតសរសើរ
-              </h3>
+                    <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                            <th className="px-3 py-3 text-center border-r border-emerald-600 print:border-slate-300">ចំណាត់ថ្នាក់</th>
+                            <th className="px-3 py-3 text-center border-r border-emerald-600 print:border-slate-300">អត្តលេខ</th>
+                            <th className="px-4 py-3 border-r border-emerald-600 print:border-slate-300">គោត្តនាម-នាម</th>
+                            <th className="px-4 py-3 border-r border-emerald-600 print:border-slate-300">ឈ្មោះឡាតាំង</th>
+                            <th className="px-3 py-3 text-center border-r border-emerald-600 print:border-slate-300">ភេទ</th>
+                            <th className="px-4 py-3 text-right border-r border-emerald-600 print:border-slate-300">ពិន្ទុបូកសរុប</th>
+                            <th className="px-4 py-3 text-center border-r border-emerald-600 print:border-slate-300">មធ្យមភាគ</th>
+                            <th className="px-3 py-3 text-center border-r border-emerald-600 print:border-slate-300">និទ្ទេស</th>
+                            <th className="px-3 py-3 text-center border-r border-emerald-600 print:border-slate-300">លទ្ធផល</th>
+                            <th className="print:hidden px-3 py-3 text-right">សកម្មភាព</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 print:divide-slate-300">
+                          {filteredRows.map(item => (
+                            <tr key={item.student.id} className="hover:bg-slate-50/70 transition-colors text-xs font-semibold">
+                              <td className="px-3 py-2.5 text-center font-mono tabular-nums font-extrabold text-slate-800 border-r border-slate-100 print:border-slate-300">
+                                {item.rank !== null ? item.rank : '-'}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-mono tabular-nums text-teal-600 border-r border-slate-100 print:border-slate-300">
+                                {item.student.studentIdCard || '-'}
+                              </td>
+                              <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 whitespace-nowrap print:border-slate-300">
+                                {item.student.nameKhmer}
+                              </td>
+                              <td className={`px-4 py-2.5 uppercase font-mono border-r border-slate-100 whitespace-nowrap print:border-slate-300 ${
+                                item.student.gender === 'ប្រុស' ? 'text-blue-600' : 'text-rose-600'
+                              }`}>
+                                {item.student.nameLatin || '-'}
+                              </td>
+                              <td className="px-3 py-2.5 text-center border-r border-slate-100 print:border-slate-300">
+                                {item.student.gender}
+                              </td>
+                              <td className="px-4 py-2.5 text-right font-mono tabular-nums text-slate-700 border-r border-slate-100 print:border-slate-300">
+                                {item.hasData ? item.totalPoints.toFixed(2) : '-'}
+                              </td>
+                              <td className="px-4 py-2.5 text-center font-mono tabular-nums font-extrabold text-teal-700 border-r border-slate-100 bg-teal-50/30 print:border-slate-300">
+                                {item.hasData ? item.average.toFixed(2) : '-'}
+                              </td>
+                              <td className="px-3 py-2.5 text-center font-bold text-slate-800 border-r border-slate-100 print:border-slate-300">
+                                {item.grade}
+                              </td>
+                              <td className={`px-3 py-2.5 text-center font-bold border-r border-slate-100 whitespace-nowrap print:border-slate-300 ${
+                                !item.hasData ? 'text-slate-400' : item.isPassed ? 'text-emerald-700' : 'text-rose-600'
+                              }`}>
+                                {item.hasData ? (item.isPassed ? 'ជាប់' : 'ធ្លាក់') : '-'}
+                              </td>
+                              <td className="print:hidden px-3 py-2 text-right">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedReportStudentId(item.student.id);
+                                      setResultsSubTab('report_card');
+                                    }}
+                                    className="px-2.5 py-1 bg-slate-100 hover:bg-teal-600 text-slate-700 hover:text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                                  >
+                                    ព្រឹត្តបត្រ
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCertificateStudent(item.student);
+                                      setCertificateRank(String(item.rank ?? '-'));
+                                      setResultsSubTab('honor');
+                                    }}
+                                    className="px-2.5 py-1 bg-amber-50 hover:bg-amber-600 text-amber-800 hover:text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+                                  >
+                                    ប័ណ្ណសរសើរ
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
 
-              {certificateStudent ? (
-                <div className="space-y-4 text-center">
-                  <p className="text-xs text-slate-500">អ្នកបានជ្រើសរើស៖ <span className="font-bold text-slate-800">{certificateStudent.nameKhmer}</span> (ចំណាត់ថ្នាក់៖ {certificateRank})</p>
-                  
-                  {/* Miniature screen layout mockup of Cambodian Certificate */}
-                  <div className="p-4 bg-yellow-50/50 rounded-2xl border-4 border-yellow-500 flex flex-col items-center justify-center text-center space-y-2 max-w-[320px] mx-auto shadow-inner relative">
-                    <div className="absolute top-1 left-1 right-1 bottom-1 border border-dashed border-yellow-600/30"></div>
-                    <span className="text-[8px] font-extrabold text-slate-400 uppercase leading-none">ព្រះរាជាណាចក្រកម្ពុជា</span>
-                    <span className="text-[7px] font-bold text-slate-500">ជាតិ សាសនា ព្រះមហាក្សត្រ</span>
-                    <div className="w-12 border-b border-slate-300"></div>
-                    <span className="text-xs font-extrabold text-yellow-700 uppercase tracking-widest pt-1">ប័ណ្ណសរសើរ</span>
-                    <p className="text-[10px] text-slate-600 leading-normal px-2">
-                       លោកនាយក {schoolInfo.schoolName} សូមកោតសរសើរ និងជូនប័ណ្ណនេះចំពោះសិស្ស <span className="font-bold text-slate-800">{certificateStudent.nameKhmer}</span> សិក្សាក្នុង <span className="font-bold text-slate-800">{toArabicClassnameWithPrefix(classroom.name)}</span> ដែលបានប្រឹងប្រែងរហូតសម្រេចបាន ចំណាត់ថ្នាក់ទី <span className="font-bold text-amber-800 text-xs">{certificateRank}</span>។
-                    </p>
-                    <span className="text-[7px] text-slate-400 font-semibold pt-1">ចុះហត្ថលេខា និងបោះត្រា</span>
+              {/* 6.2 តារាងកិត្តិយស (Honor Roll & Certificate of Merit) */}
+              {resultsSubTab === 'honor' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Honor Roll List */}
+                  <div className={`lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 ${
+                    honorPrintTarget === 'certificate' ? 'print:hidden' : 'print:border-none print:shadow-none print:col-span-12'
+                  }`}>
+                    {/* Print Header for Honor Roll */}
+                    <div className="hidden print:block text-center space-y-1 pb-4 border-b border-amber-300">
+                      <p className="text-xs font-bold">ព្រះរាជាណាចក្រកម្ពុជា · ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                      <p className="text-xs font-bold text-left">{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+                      <h2 className="text-xl font-extrabold text-amber-700 pt-2">តារាងកិត្តិយស</h2>
+                      <p className="text-xs font-bold">{toArabicClassnameWithPrefix(classroom.name)} · {resultsPeriodLabel} · ឆ្នាំសិក្សា {config.academicYear}</p>
+                    </div>
+
+                    <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                      <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => setHonorFilterMode('top5')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                            honorFilterMode === 'top5' ? 'bg-amber-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          កំពូលទាំង ៥ នាក់
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHonorFilterMode('gte38')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                            honorFilterMode === 'gte38' ? 'bg-amber-600 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          មធ្យមភាគ ≥ ៣៨
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHonorPrintTarget('honor_roll');
+                          setPendingPrint(true);
+                        }}
+                        className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        បោះពុម្ពតារាងកិត្តិយស
+                      </button>
+                    </div>
+
+                    {honorRollStudents.length === 0 ? (
+                      <div className="py-12 text-center text-xs text-slate-400 font-semibold border border-dashed border-slate-200 rounded-xl">
+                        មិនទាន់មានទិន្នន័យសិស្សសម្រាប់តារាងកិត្តិយសក្នុងរយៈពេលនេះនៅឡើយទេ។
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+                        {honorRollStudents.map(h => {
+                          const isSelected = certificateStudent?.id === h.student.id;
+                          return (
+                            <div
+                              key={h.student.id}
+                              onClick={() => {
+                                setCertificateStudent(h.student);
+                                setCertificateRank(String(h.rank ?? '១'));
+                              }}
+                              className={`p-3.5 flex items-center justify-between gap-4 transition-colors cursor-pointer ${
+                                isSelected ? 'bg-amber-50/70' : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="flex items-center gap-3.5 min-w-0">
+                                <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-mono font-extrabold text-sm tabular-nums shrink-0 ${
+                                  h.rank === 1 ? 'bg-amber-500 text-white' :
+                                  h.rank === 2 ? 'bg-slate-700 text-white' :
+                                  h.rank === 3 ? 'bg-amber-700 text-white' : 'bg-slate-100 text-slate-700'
+                                }`}>
+                                  {h.rank}
+                                </div>
+                                {h.student.photoUrl ? (
+                                  <img
+                                    src={h.student.photoUrl}
+                                    alt={h.student.nameKhmer}
+                                    className="w-10 h-10 rounded-lg object-cover object-top border border-slate-200 shrink-0"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <div className={`w-10 h-10 rounded-lg flex items-center justify-center text-xs font-bold text-white shrink-0 ${
+                                    h.student.gender === 'ប្រុស' ? 'bg-sky-600' : 'bg-rose-500'
+                                  }`}>
+                                    {h.student.gender === 'ប្រុស' ? 'ប' : 'ស'}
+                                  </div>
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-bold text-slate-900 text-sm truncate">{h.student.nameKhmer}</p>
+                                  <p className="text-[11px] text-slate-500 flex items-center gap-2">
+                                    <span>{h.student.studentIdCard || '-'}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{h.student.gender}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>និទ្ទេស {h.grade}</span>
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                <p className="text-sm font-mono tabular-nums font-extrabold text-amber-700">{h.average.toFixed(2)}</p>
+                                <p className="text-[11px] text-slate-400 tabular-nums">ចំណាត់ថ្នាក់ទី {h.rank}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
 
-                  <button
-                    onClick={window.print}
-                    className="py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer w-full transition-transform"
-                  >
-                    <Printer className="w-4 h-4" />
-                    បោះពុម្ពប័ណ្ណសរសើរប្លង់ដើម (Print PDF)
-                  </button>
-                </div>
-              ) : (
-                <div className="py-12 border border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-xs">
-                  សូមចុចលើប៊ូតុង "ចេញប័ណ្ណសរសើរ" ក្នុងតារាងចំណាត់ថ្នាក់ខាងលើ ដើម្បីរៀបចំប័ណ្ណសរសើរ។
+                  {/* Certificate of Merit Preview & Print */}
+                  <div className={`lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4 ${
+                    honorPrintTarget === 'honor_roll' ? 'print:hidden' : ''
+                  }`}>
+                    <h3 className="print:hidden font-bold text-slate-800 text-sm flex items-center gap-2 border-b border-slate-100 pb-3">
+                      <Award className="w-4 h-4 text-teal-600" />
+                      <span>ប័ណ្ណសរសើរ / លិខិតកោតសរសើរ</span>
+                    </h3>
+
+                    {certificateStudent ? (
+                      <div className="space-y-4 text-center">
+                        <div className="print:hidden text-xs text-slate-600">
+                          សិស្ស៖ <strong className="text-slate-900">{certificateStudent.nameKhmer}</strong> · ចំណាត់ថ្នាក់ទី <strong className="text-amber-700">{certificateRank}</strong>
+                        </div>
+
+                        <div className="p-5 bg-amber-50/40 rounded-xl border-4 border-amber-500 flex flex-col items-center justify-center text-center space-y-2.5 relative print:max-w-xl print:mx-auto print:p-10 print:border-[10px]">
+                          <div className="absolute inset-1.5 border border-dashed border-amber-600/40 pointer-events-none" />
+                          <p className="text-[10px] font-extrabold text-slate-700">ព្រះរាជាណាចក្រកម្ពុជា</p>
+                          <p className="text-[9px] font-bold text-slate-500">ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                          <div className="w-16 border-b border-slate-300" />
+                          <p className="text-sm font-extrabold text-amber-700 pt-1">ប័ណ្ណសរសើរ</p>
+                          <p className="text-xs text-slate-700 leading-relaxed px-2">
+                            {schoolInfo.schoolType} {schoolInfo.schoolName} សូមកោតសរសើរ និងជូនប័ណ្ណសរសើរនេះចំពោះសិស្ស <strong className="text-slate-900">{certificateStudent.nameKhmer}</strong> សិក្សានៅ <strong className="text-slate-900">{toArabicClassnameWithPrefix(classroom.name)}</strong> ដែលបានទទួលចំណាត់ថ្នាក់ទី <strong className="text-amber-800">{certificateRank}</strong> ក្នុង {resultsPeriodLabel} ឆ្នាំសិក្សា {config.academicYear}។
+                          </p>
+                          <div className="w-full pt-4 flex justify-between text-[10px] text-slate-600 font-semibold px-2">
+                            <div className="text-left">
+                              <p>គ្រូបន្ទុកថ្នាក់</p>
+                              <p className="pt-4 font-bold text-slate-800">{selectedTeacher?.name || config.homeTeacherName}</p>
+                            </div>
+                            <div className="text-right">
+                              <p>នាយកសាលា</p>
+                              <p className="pt-4 font-bold text-slate-800">{schoolInfo.directorName}</p>
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHonorPrintTarget('certificate');
+                            setPendingPrint(true);
+                          }}
+                          className="print:hidden py-2.5 px-4 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer w-full transition-colors"
+                        >
+                          <Printer className="w-4 h-4" />
+                          បោះពុម្ពប័ណ្ណសរសើរ
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="py-12 border border-dashed border-slate-200 rounded-xl text-center text-slate-400 text-xs">
+                        សូមចុចជ្រើសរើសឈ្មោះសិស្សពីតារាងកិត្តិយសខាងឆ្វេង ដើម្បីមើល និងបោះពុម្ពប័ណ្ណសរសើរ។
+                      </div>
+                    )}
+                  </div>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* Secret Certificate Print-Only container fully customizable on exact print layout */}
-      {certificateStudent && (
-        <div className="hidden print:block absolute inset-0 bg-white p-12 font-sans text-center">
-          <div className="max-w-xl mx-auto border-[12px] border-yellow-500 p-8 rounded-3xl space-y-8 relative shadow-lg bg-stone-50">
-            {/* Cambodian Standard gold certificates borders ornaments */}
-            <div className="absolute top-2 left-2 right-2 bottom-2 border border-yellow-700"></div>
-            <div className="absolute top-4 left-4 right-4 bottom-4 border-2 border-dashed border-yellow-600/50"></div>
+              {/* 6.3 ព័ត៌មានសិក្សា (Academic Info / Full Subject Score Matrix) */}
+              {resultsSubTab === 'study_info' && (
+                <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4 print:border-none print:shadow-none print:p-0">
+                  <div className="hidden print:block text-center space-y-1 pb-3 border-b border-slate-300">
+                    <p className="text-xs font-bold">ព្រះរាជាណាចក្រកម្ពុជា · ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                    <p className="text-xs font-bold text-left">{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+                    <h3 className="text-base font-extrabold pt-1">តារាងព័ត៌មានសិក្សា {toArabicClassnameWithPrefix(classroom.name)}</h3>
+                    <p className="text-xs">{resultsPeriodLabel} · ឆ្នាំសិក្សា {config.academicYear}</p>
+                  </div>
 
-            <div className="space-y-1.5 text-center">
-              <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-widest">ព្រះរាជាណាចក្រកម្ពុជា</h2>
-              <h3 className="text-xs font-bold text-slate-600">ជាតិ សាសនា ព្រះមហាក្សត្រ</h3>
-              <div className="w-20 border-b border-slate-300 mx-auto"></div>
-            </div>
+                  <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                    <p className="text-xs text-slate-500">
+                      តារាងលម្អិតពិន្ទុតាមមុខវិជ្ជានីមួយៗ មធ្យមភាគ ចំណាត់ថ្នាក់ និទ្ទេស និងវត្តមានរបស់សិស្ស
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      បោះពុម្ព
+                    </button>
+                  </div>
 
-            <div className="space-y-1">
-              <p className="text-[11px] font-bold text-slate-500 text-left">ក្រសួងអប់រំ យុវជន និងកីឡា</p>
-              <p className="text-xs font-extrabold text-slate-700 text-left">{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
-            </div>
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                          <th className="px-3 py-3 text-center w-12 border-r border-emerald-600 sticky left-0 bg-emerald-700 z-10 print:static print:bg-slate-100">ល.រ</th>
+                          <th className="px-4 py-3 min-w-[150px] border-r border-emerald-600 sticky left-12 bg-emerald-700 z-10 print:static print:bg-slate-100">គោត្តនាម-នាម</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600">ភេទ</th>
+                          {activeConfigSubjects.map(sub => {
+                            const mx = sub.maxScore || (sub.coefficient * 50);
+                            return (
+                              <th key={sub.id} className="px-2.5 py-2.5 text-center min-w-[76px] border-r border-emerald-600">
+                                <div>{sub.name}</div>
+                                <div className="text-[10px] text-emerald-100 print:text-slate-600">({mx})</div>
+                              </th>
+                            );
+                          })}
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-800 print:bg-slate-200">សរុប</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-800 print:bg-slate-200">មធ្យមភាគ</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-800 print:bg-slate-200">ចំណាត់ថ្នាក់</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-800 print:bg-slate-200">និទ្ទេស</th>
+                          <th className="px-3 py-3 text-center border-r border-emerald-600 bg-emerald-900 print:bg-slate-200">ច្បាប់/អត់ច្បាប់</th>
+                          <th className="px-3 py-3 text-center bg-emerald-900 print:bg-slate-200">លទ្ធផល</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {resultsPeriodReport.map((item, idx) => (
+                          <tr key={item.student.id} className="hover:bg-slate-50/70 text-xs font-semibold">
+                            <td className="px-3 py-2 text-center font-mono tabular-nums text-slate-500 border-r border-slate-100 sticky left-0 bg-white print:static">
+                              {item.student.rollNumber || idx + 1}
+                            </td>
+                            <td className="px-4 py-2 font-bold text-slate-800 border-r border-slate-100 sticky left-12 bg-white whitespace-nowrap print:static">
+                              {item.student.nameKhmer}
+                            </td>
+                            <td className="px-3 py-2 text-center border-r border-slate-100">
+                              {item.student.gender}
+                            </td>
+                            {activeConfigSubjects.map(sub => {
+                              const val = item.subjectScores[sub.id];
+                              const mx = sub.maxScore || (sub.coefficient * 50);
+                              const isLow = val !== null && val !== undefined && val < mx / 2;
+                              return (
+                                <td
+                                  key={sub.id}
+                                  className={`px-2.5 py-2 text-center font-mono tabular-nums border-r border-slate-100 ${
+                                    val === null ? 'text-slate-300' : isLow ? 'text-rose-600' : 'text-slate-700'
+                                  }`}
+                                >
+                                  {val !== null ? val : '-'}
+                                </td>
+                              );
+                            })}
+                            <td className="px-3 py-2 text-center font-mono tabular-nums font-bold text-slate-700 border-r border-slate-100 bg-slate-50/50">
+                              {item.hasData ? item.totalPoints.toFixed(1) : '-'}
+                            </td>
+                            <td className="px-3 py-2 text-center font-mono tabular-nums font-extrabold text-teal-700 border-r border-slate-100 bg-teal-50/30">
+                              {item.hasData ? item.average.toFixed(2) : '-'}
+                            </td>
+                            <td className="px-3 py-2 text-center font-mono tabular-nums font-bold text-violet-700 border-r border-slate-100">
+                              {item.rank ?? '-'}
+                            </td>
+                            <td className="px-3 py-2 text-center font-bold text-slate-800 border-r border-slate-100">
+                              {item.grade}
+                            </td>
+                            <td className="px-3 py-2 text-center font-mono tabular-nums text-slate-600 border-r border-slate-100 whitespace-nowrap">
+                              {item.attendance.excused} / {item.attendance.unexcused}
+                            </td>
+                            <td className={`px-3 py-2 text-center font-bold whitespace-nowrap ${
+                              !item.hasData ? 'text-slate-400' : item.isPassed ? 'text-emerald-700' : 'text-rose-600'
+                            }`}>
+                              {item.hasData ? (item.isPassed ? 'ជាប់' : 'ធ្លាក់') : '-'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
 
-            <div className="space-y-3.5">
-              <h1 className="text-3xl font-extrabold text-yellow-600 tracking-widest uppercase">ប័ណ្ណសរសើរ</h1>
-              <p className="text-slate-500 text-xs italic font-semibold">CERTIFICATE OF MERIT</p>
-            </div>
+              {/* 6.4 ព្រឹត្តបត្រពិន្ទុ (Individual Student Report Card) */}
+              {resultsSubTab === 'report_card' && (() => {
+                const currentIdx = classStudents.findIndex(s => s.id === selectedReportStudentId);
+                const activeStudent = currentIdx >= 0 ? classStudents[currentIdx] : classStudents[0];
+                const studentReport = resultsPeriodReport.find(r => r.student.id === activeStudent?.id);
 
-            <div className="space-y-5 text-sm text-slate-700 text-center leading-relaxed">
-              <p>
-                គណៈនាយកនៃសាលារៀនយើងខ្ញុំ មានសេចក្ដីសោមនស្សរីករាយ សូមប្រគល់ប័ណ្ណសរសើរនេះជូនចំពោះ៖
-              </p>
-              <h2 className="text-2xl font-extrabold text-slate-900 border-b-2 border-slate-300 pb-1.5 max-w-[280px] mx-auto uppercase">
-                {certificateStudent.nameKhmer}
-              </h2>
-              <p className="font-semibold text-slate-600">
-                ភេទ ៖ <span className="font-extrabold text-slate-800">{certificateStudent.gender}</span> | ថ្ងៃខែឆ្នាំកំណើត ៖ <span className="font-extrabold text-slate-800">{certificateStudent.dob}</span>
-              </p>
-              <p className="text-slate-700 font-sans leading-normal">
-                ដែលជានិស្សិតសិក្សាក្នុង <span className="font-extrabold text-slate-800">{toArabicClassnameWithPrefix(classroom.name)}</span> ដែលមានសមត្ថភាពខិតខំប្រឹងប្រែង រៀនសូត្រសម្រេចបានលទ្ធផល <span className="text-stone-900">ល្អប្រសើរ</span>
-              </p>
-              <p className="font-semibold text-slate-700">
-                ទទួលបាន៖ ចំណាត់ថ្នាក់ទី <span className="text-xl font-extrabold text-amber-700 bg-amber-50 px-3 py-1 rounded border border-amber-200">{certificateRank}</span> ក្នុងលទ្ធផលសិក្សាចុងឆមាស។
-              </p>
-            </div>
+                return (
+                  <div className="space-y-4">
+                    {/* Student Switcher Bar */}
+                    <div className="print:hidden bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={currentIdx <= 0}
+                          onClick={() => currentIdx > 0 && setSelectedReportStudentId(classStudents[currentIdx - 1].id)}
+                          className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                          title="សិស្សមុន"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <select
+                          value={activeStudent?.id || ''}
+                          onChange={e => setSelectedReportStudentId(e.target.value)}
+                          className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-teal-500 min-w-[220px]"
+                        >
+                          {classStudents.map((s, idx) => (
+                            <option key={s.id} value={s.id}>
+                              {s.rollNumber || idx + 1}. {s.nameKhmer} ({s.studentIdCard || '-'})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={currentIdx < 0 || currentIdx >= classStudents.length - 1}
+                          onClick={() => currentIdx < classStudents.length - 1 && setSelectedReportStudentId(classStudents[currentIdx + 1].id)}
+                          className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                          title="សិស្សបន្ទាប់"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
 
-            <div className="pt-12 flex justify-between items-center text-xs text-slate-500">
-              <div className="text-left leading-normal space-y-1 font-semibold">
-                <p>លេខចុះបញ្ជី៖ {classroom.id}-{certificateStudent.studentIdCard}</p>
-                <p>ឆ្នាំសិក្សា៖ {config.academicYear}</p>
-              </div>
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                      >
+                        <Printer className="w-4 h-4" />
+                        បោះពុម្ពព្រឹត្តបត្រពិន្ទុ
+                      </button>
+                    </div>
 
-              <div className="text-right leading-normal italic font-semibold text-slate-600">
-                <p>ធ្វើនៅ {schoolInfo.province}, ថ្ងៃទី {new Date().toLocaleDateString('km-KH')}</p>
-                <p className="font-bold text-slate-800 pt-1 leading-none">{schoolInfo.directorName}</p>
-                <p className="text-[10px] text-slate-400">នាយកសាលា និងត្រាកិត្តិយស</p>
-              </div>
-            </div>
-          </div>
+                    {/* Printable Official Cambodian Report Card Sheet */}
+                    {activeStudent && studentReport && (
+                      <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs max-w-4xl mx-auto space-y-6 print:border-none print:shadow-none print:p-4 print:max-w-none">
+                        {/* MoEYS Header */}
+                        <div className="text-center space-y-1">
+                          <p className="text-xs font-extrabold text-slate-800">ព្រះរាជាណាចក្រកម្ពុជា</p>
+                          <p className="text-[11px] font-bold text-slate-600">ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                          <div className="w-24 border-b border-slate-300 mx-auto my-1" />
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 text-xs font-bold text-slate-700">
+                          <div>
+                            <p>មន្ទីរអប់រំ យុវជន និងកីឡា {schoolInfo.province}</p>
+                            <p>{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+                          </div>
+                          <div className="sm:text-right">
+                            <p>ឆ្នាំសិក្សា៖ {config.academicYear}</p>
+                            <p>{toArabicClassnameWithPrefix(classroom.name)}</p>
+                          </div>
+                        </div>
+
+                        <div className="text-center py-2 border-y border-slate-200">
+                          <h3 className="text-base font-extrabold text-slate-900">ព្រឹត្តបត្រពិន្ទុសិស្ស</h3>
+                          <p className="text-xs font-bold text-teal-700 mt-0.5">{resultsPeriodLabel}</p>
+                        </div>
+
+                        {/* Student Identity Strip */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-slate-50/70 p-4 rounded-xl border border-slate-200/80">
+                          <div>
+                            <span className="text-slate-500">គោត្តនាម-នាម៖ </span>
+                            <strong className="text-slate-900">{activeStudent.nameKhmer}</strong>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">អត្តលេខ៖ </span>
+                            <strong className="font-mono text-teal-700">{activeStudent.studentIdCard || '-'}</strong>
+                          </div>
+                          <div>
+                            <span className="text-slate-500">ភេទ៖ </span>
+                            <strong className="text-slate-900">{activeStudent.gender}</strong>
+                            <span className="text-slate-400 mx-1.5">·</span>
+                            <span className="text-slate-500">ថ្ងៃកំណើត៖ </span>
+                            <strong className="text-slate-900">{formatToDDMMYYYY(activeStudent.dob)}</strong>
+                          </div>
+                        </div>
+
+                        {/* Subject Breakdown Table */}
+                        <div className="overflow-x-auto border border-slate-300 rounded-xl print:rounded-none">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="bg-emerald-700 text-white font-bold print:bg-slate-100 print:text-slate-900">
+                                <th className="px-3 py-2.5 text-center w-12 border-r border-emerald-600 print:border-slate-300">ល.រ</th>
+                                <th className="px-4 py-2.5 border-r border-emerald-600 print:border-slate-300">មុខវិជ្ជា</th>
+                                <th className="px-3 py-2.5 text-center border-r border-emerald-600 print:border-slate-300">ពិន្ទុអតិបរមា</th>
+                                <th className="px-3 py-2.5 text-center border-r border-emerald-600 print:border-slate-300">ពិន្ទុទទួលបាន</th>
+                                <th className="px-3 py-2.5 text-center border-r border-emerald-600 print:border-slate-300">និទ្ទេស</th>
+                                <th className="px-4 py-2.5">មតិយោបល់</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {activeConfigSubjects.map((sub, idx) => {
+                                const mx = sub.maxScore || (sub.coefficient * 50) || 50;
+                                const sc = studentReport.subjectScores[sub.id];
+                                const norm50 = sc !== null && sc !== undefined ? (sc / mx) * 50 : 0;
+                                const subGrade = sc !== null && sc !== undefined ? getGradeFromAverage(norm50) : '-';
+                                const remark = sc === null || sc === undefined
+                                  ? '-'
+                                  : norm50 >= 40
+                                    ? 'ល្អណាស់'
+                                    : norm50 >= 25
+                                      ? 'មធ្យម/ល្អ'
+                                      : 'ត្រូវខិតខំបន្ថែម';
+                                return (
+                                  <tr key={sub.id} className="font-semibold">
+                                    <td className="px-3 py-2 text-center font-mono tabular-nums text-slate-500 border-r border-slate-200">{idx + 1}</td>
+                                    <td className="px-4 py-2 font-bold text-slate-800 border-r border-slate-200">{sub.name}</td>
+                                    <td className="px-3 py-2 text-center font-mono tabular-nums text-slate-500 border-r border-slate-200">{mx}</td>
+                                    <td className={`px-3 py-2 text-center font-mono tabular-nums font-bold border-r border-slate-200 ${
+                                      sc !== null && sc < mx / 2 ? 'text-rose-600' : 'text-slate-900'
+                                    }`}>
+                                      {sc !== null ? sc : '-'}
+                                    </td>
+                                    <td className="px-3 py-2 text-center font-bold border-r border-slate-200">{subGrade}</td>
+                                    <td className="px-4 py-2 text-slate-600">{remark}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                            <tfoot>
+                              <tr className="bg-slate-50 font-extrabold text-slate-900 border-t-2 border-slate-300">
+                                <td colSpan={3} className="px-4 py-2.5 text-right border-r border-slate-200">ពិន្ទុសរុប / មធ្យមភាគ / ចំណាត់ថ្នាក់</td>
+                                <td className="px-3 py-2.5 text-center font-mono tabular-nums border-r border-slate-200">
+                                  {studentReport.hasData ? studentReport.totalPoints.toFixed(2) : '-'}
+                                </td>
+                                <td className="px-3 py-2.5 text-center font-mono tabular-nums text-teal-700 border-r border-slate-200">
+                                  {studentReport.hasData ? `${studentReport.average.toFixed(2)} (${studentReport.grade})` : '-'}
+                                </td>
+                                <td className="px-4 py-2.5 text-violet-700 tabular-nums">
+                                  ចំណាត់ថ្នាក់៖ {studentReport.rank ?? '-'} / {resultsPeriodReport.filter(r => r.hasData).length}
+                                </td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+
+                        {/* Attendance & Remark Footer */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                          <div className="p-3.5 rounded-xl border border-slate-200 space-y-1.5">
+                            <p className="font-bold text-slate-800">សង្ខេបវត្តមាន និងលទ្ធផល</p>
+                            <p className="text-slate-600 tabular-nums">
+                              អវត្តមានមានច្បាប់៖ <strong>{studentReport.attendance.excused}</strong> ដង · គ្មានច្បាប់៖ <strong className="text-rose-600">{studentReport.attendance.unexcused}</strong> ដង
+                            </p>
+                            <p className="text-slate-600">
+                              លទ្ធផល៖ <strong className={studentReport.isPassed ? 'text-emerald-700' : 'text-rose-600'}>
+                                {studentReport.hasData ? (studentReport.isPassed ? 'ជាប់មធ្យមភាគ' : 'ធ្លាក់មធ្យមភាគ') : 'មិនទាន់មានពិន្ទុ'}
+                              </strong>
+                            </p>
+                          </div>
+
+                          <div className="p-3.5 rounded-xl border border-slate-200 space-y-1.5">
+                            <label className="block font-bold text-slate-800">មតិយោបល់របស់គ្រូបន្ទុកថ្នាក់</label>
+                            <textarea
+                              rows={2}
+                              value={teacherRemarksMap[activeStudent.id] ?? (
+                                !studentReport.hasData
+                                  ? 'មិនទាន់មានទិន្នន័យវាយតម្លៃ'
+                                  : studentReport.average >= 40
+                                    ? 'សិស្សមានការខិតខំប្រឹងប្រែងរៀនសូត្របានល្អប្រសើរ និងមានវិន័យល្អ។'
+                                    : studentReport.isPassed
+                                      ? 'សិស្សរៀនបានមធ្យម សូមបន្តការខិតខំប្រឹងប្រែងបន្ថែមទៀត។'
+                                      : 'សូមអាណាព្យាបាលជួយជំរុញ និងតាមដានការសិក្សារបស់សិស្សបន្ថែម។'
+                              )}
+                              onChange={e => setTeacherRemarksMap(prev => ({ ...prev, [activeStudent.id]: e.target.value }))}
+                              className="w-full text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg p-2 outline-none focus:bg-white focus:border-teal-500 print:border-none print:bg-transparent print:p-0 resize-none"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Signature Block */}
+                        <div className="pt-6 grid grid-cols-3 gap-4 text-center text-xs text-slate-700 font-semibold">
+                          <div>
+                            <p>មតិអាណាព្យាបាលសិស្ស</p>
+                            <p className="pt-12 text-slate-400">.................................</p>
+                          </div>
+                          <div>
+                            <p>គ្រូទទួលបន្ទុកថ្នាក់</p>
+                            <p className="pt-12 font-bold text-slate-900">{selectedTeacher?.name || config.homeTeacherName}</p>
+                          </div>
+                          <div>
+                            <p>បានឃើញ និងឯកភាព</p>
+                            <p className="text-[11px] text-slate-500">នាយកសាលា</p>
+                            <p className="pt-10 font-bold text-slate-900">{schoolInfo.directorName}</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* 6.5 សិក្ខាគារិក (Official Cumulative Student Record) */}
+              {resultsSubTab === 'sikha_karik' && (() => {
+                const currentIdx = classStudents.findIndex(s => s.id === selectedReportStudentId);
+                const activeStudent = currentIdx >= 0 ? classStudents[currentIdx] : classStudents[0];
+                const annRow = annualReport.find(a => a.student.id === activeStudent?.id);
+
+                const sem1Att = activeStudent ? getStudentAttendanceCounts(activeStudent.id, 'sem1', '') : { excused: 0, unexcused: 0, totalAbsent: 0 };
+                const sem2Att = activeStudent ? getStudentAttendanceCounts(activeStudent.id, 'sem2', '') : { excused: 0, unexcused: 0, totalAbsent: 0 };
+                const yearAtt = activeStudent ? getStudentAttendanceCounts(activeStudent.id, 'annual', '') : { excused: 0, unexcused: 0, totalAbsent: 0 };
+
+                const getSubjectAvgForMonths = (studentId: string, subjId: string, months: string[]): number | null => {
+                  let sum = 0;
+                  let cnt = 0;
+                  months.forEach(m => {
+                    const rec = studentScores.find(sc => sc.studentId === studentId && sc.month === m);
+                    if (rec && rec.scores[subjId] !== undefined) {
+                      sum += rec.scores[subjId];
+                      cnt++;
+                    }
+                  });
+                  return cnt > 0 ? parseFloat((sum / cnt).toFixed(2)) : null;
+                };
+
+                const getSubjectExamScore = (studentId: string, subjId: string, sem: 'ឆមាសទី១' | 'ឆមាសទី២'): number | null => {
+                  const rec = studentScores.find(sc => sc.studentId === studentId && sc.month === sem);
+                  return rec && rec.scores[subjId] !== undefined ? rec.scores[subjId] : null;
+                };
+
+                return (
+                  <div className="space-y-4">
+                    <div className="print:hidden bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={currentIdx <= 0}
+                          onClick={() => currentIdx > 0 && setSelectedReportStudentId(classStudents[currentIdx - 1].id)}
+                          className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <select
+                          value={activeStudent?.id || ''}
+                          onChange={e => setSelectedReportStudentId(e.target.value)}
+                          className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:border-teal-500 min-w-[220px]"
+                        >
+                          {classStudents.map((s, idx) => (
+                            <option key={s.id} value={s.id}>
+                              {s.rollNumber || idx + 1}. {s.nameKhmer} ({s.studentIdCard || '-'})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={currentIdx < 0 || currentIdx >= classStudents.length - 1}
+                          onClick={() => currentIdx < classStudents.length - 1 && setSelectedReportStudentId(classStudents[currentIdx + 1].id)}
+                          className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                      >
+                        <Printer className="w-4 h-4" />
+                        បោះពុម្ពសិក្ខាគារិក
+                      </button>
+                    </div>
+
+                    {activeStudent && (
+                      <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200/80 shadow-xs max-w-5xl mx-auto space-y-6 print:border-none print:shadow-none print:p-3 print:max-w-none">
+                        <div className="text-center space-y-1">
+                          <p className="text-xs font-extrabold text-slate-800">ព្រះរាជាណាចក្រកម្ពុជា</p>
+                          <p className="text-[11px] font-bold text-slate-600">ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                          <div className="w-24 border-b border-slate-300 mx-auto my-1" />
+                          <h3 className="text-base font-extrabold text-teal-800 pt-2">សៀវភៅសិក្ខាគារិកសិស្ស</h3>
+                          <p className="text-xs font-semibold text-slate-600">
+                            {schoolInfo.schoolType} {schoolInfo.schoolName} · {toArabicClassnameWithPrefix(classroom.name)} · ឆ្នាំសិក្សា {config.academicYear}
+                          </p>
+                        </div>
+
+                        {/* Personal & Family Profile */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50/70 border border-slate-200 text-xs">
+                          <div className="space-y-1.5">
+                            <p className="font-extrabold text-slate-800 border-b border-slate-200 pb-1">ប្រវត្តិរូបសិស្ស</p>
+                            <p><span className="text-slate-500">គោត្តនាម-នាម៖ </span><strong>{activeStudent.nameKhmer}</strong> ({activeStudent.nameLatin || '-'})</p>
+                            <p><span className="text-slate-500">អត្តលេខ៖ </span><strong className="font-mono text-teal-700">{activeStudent.studentIdCard || '-'}</strong> · <span>ភេទ៖ </span><strong>{activeStudent.gender}</strong></p>
+                            <p><span className="text-slate-500">ថ្ងៃខែឆ្នាំកំណើត៖ </span><strong>{formatToDDMMYYYY(activeStudent.dob)}</strong></p>
+                            <p><span className="text-slate-500">ទីកន្លែងកំណើត៖ </span><strong>{[activeStudent.pobVillage, activeStudent.pobCommune, activeStudent.pobDistrict, activeStudent.pobProvince].filter(Boolean).join(' ') || activeStudent.pob || '-'}</strong></p>
+                          </div>
+                          <div className="space-y-1.5">
+                            <p className="font-extrabold text-slate-800 border-b border-slate-200 pb-1">ព័ត៌មានគ្រួសារ និងទំនាក់ទំនង</p>
+                            <p><span className="text-slate-500">ឪពុកឈ្មោះ៖ </span><strong>{activeStudent.fatherName || '-'}</strong> ({activeStudent.fatherOccupation || '-'})</p>
+                            <p><span className="text-slate-500">ម្ដាយឈ្មោះ៖ </span><strong>{activeStudent.motherName || '-'}</strong> ({activeStudent.motherOccupation || '-'})</p>
+                            <p><span className="text-slate-500">ទូរស័ព្ទអាណាព្យាបាល៖ </span><strong className="font-mono">{activeStudent.parentPhone || '-'}</strong></p>
+                            <p><span className="text-slate-500">អាសយដ្ឋានបច្ចុប្បន្ន៖ </span><strong>{[activeStudent.currentAddressVillage, activeStudent.currentAddressCommune, activeStudent.currentAddressDistrict, activeStudent.currentAddressProvince].filter(Boolean).join(' ') || activeStudent.currentAddress || '-'}</strong></p>
+                          </div>
+                        </div>
+
+                        {/* Longitudinal Academic Matrix */}
+                        <div className="overflow-x-auto border border-slate-300 rounded-xl print:rounded-none">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="bg-emerald-700 text-white font-bold print:bg-slate-100 print:text-slate-900">
+                                <th rowSpan={2} className="px-3 py-2 text-center w-10 border-r border-emerald-600 print:border-slate-300">ល.រ</th>
+                                <th rowSpan={2} className="px-4 py-2 border-r border-emerald-600 print:border-slate-300">មុខវិជ្ជា</th>
+                                <th rowSpan={2} className="px-2.5 py-2 text-center border-r border-emerald-600 print:border-slate-300">អតិបរមា</th>
+                                <th colSpan={2} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ឆមាសទី១</th>
+                                <th colSpan={2} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ឆមាសទី២</th>
+                                <th rowSpan={2} className="px-3 py-2 text-center bg-emerald-900 print:bg-slate-200">មធ្យមប្រចាំឆ្នាំ</th>
+                              </tr>
+                              <tr className="bg-emerald-600 text-white font-bold text-[11px] print:bg-slate-100 print:text-slate-900">
+                                <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">ម.ខែ</th>
+                                <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 print:border-slate-300">ប្រឡង</th>
+                                <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">ម.ខែ</th>
+                                <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 print:border-slate-300">ប្រឡង</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {activeConfigSubjects.map((sub, idx) => {
+                                const mx = sub.maxScore || (sub.coefficient * 50) || 50;
+                                const s1m = getSubjectAvgForMonths(activeStudent.id, sub.id, config.semester1Months);
+                                const s1e = getSubjectExamScore(activeStudent.id, sub.id, 'ឆមាសទី១');
+                                const s2m = getSubjectAvgForMonths(activeStudent.id, sub.id, config.semester2Months);
+                                const s2e = getSubjectExamScore(activeStudent.id, sub.id, 'ឆមាសទី២');
+                                const vals = [s1m, s1e, s2m, s2e].filter((v): v is number => v !== null);
+                                const yrSubAvg = vals.length > 0 ? parseFloat((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2)) : null;
+
+                                return (
+                                  <tr key={sub.id} className="font-semibold">
+                                    <td className="px-3 py-2 text-center font-mono tabular-nums text-slate-500 border-r border-slate-200">{idx + 1}</td>
+                                    <td className="px-4 py-2 font-bold text-slate-800 border-r border-slate-200">{sub.name}</td>
+                                    <td className="px-2.5 py-2 text-center font-mono tabular-nums text-slate-500 border-r border-slate-200">{mx}</td>
+                                    <td className="px-2.5 py-2 text-center font-mono tabular-nums border-r border-slate-200">{s1m ?? '-'}</td>
+                                    <td className="px-2.5 py-2 text-center font-mono tabular-nums border-r border-slate-200">{s1e ?? '-'}</td>
+                                    <td className="px-2.5 py-2 text-center font-mono tabular-nums border-r border-slate-200">{s2m ?? '-'}</td>
+                                    <td className="px-2.5 py-2 text-center font-mono tabular-nums border-r border-slate-200">{s2e ?? '-'}</td>
+                                    <td className="px-3 py-2 text-center font-mono tabular-nums font-bold text-teal-700 bg-teal-50/20">
+                                      {yrSubAvg ?? '-'}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                            <tfoot>
+                              <tr className="bg-slate-50 font-extrabold text-slate-900 border-t-2 border-slate-300 tabular-nums">
+                                <td colSpan={3} className="px-4 py-2.5 text-right border-r border-slate-200">មធ្យមភាគរួម</td>
+                                <td className="px-2.5 py-2.5 text-center font-mono border-r border-slate-200">{annRow?.s1MonthlyAvg ? annRow.s1MonthlyAvg.toFixed(2) : '-'}</td>
+                                <td className="px-2.5 py-2.5 text-center font-mono border-r border-slate-200">{annRow?.s1ExamAvg ? annRow.s1ExamAvg.toFixed(2) : '-'}</td>
+                                <td className="px-2.5 py-2.5 text-center font-mono border-r border-slate-200">{annRow?.s2MonthlyAvg ? annRow.s2MonthlyAvg.toFixed(2) : '-'}</td>
+                                <td className="px-2.5 py-2.5 text-center font-mono border-r border-slate-200">{annRow?.s2ExamAvg ? annRow.s2ExamAvg.toFixed(2) : '-'}</td>
+                                <td className="px-3 py-2.5 text-center font-mono text-teal-700 text-sm">
+                                  {annRow?.hasAnnual ? `${annRow.annualAvg.toFixed(2)} (${annRow.grade})` : '-'}
+                                </td>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+
+                        {/* Attendance & Promotion Decision */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                          <div className="p-4 rounded-xl border border-slate-200 space-y-1.5 tabular-nums">
+                            <p className="font-extrabold text-slate-800 border-b border-slate-100 pb-1">កំណត់ត្រាវត្តមានប្រចាំឆ្នាំ</p>
+                            <p>ឆមាសទី១៖ ច្បាប់ <strong>{sem1Att.excused}</strong> ដង · គ្មានច្បាប់ <strong className="text-rose-600">{sem1Att.unexcused}</strong> ដង</p>
+                            <p>ឆមាសទី២៖ ច្បាប់ <strong>{sem2Att.excused}</strong> ដង · គ្មានច្បាប់ <strong className="text-rose-600">{sem2Att.unexcused}</strong> ដង</p>
+                            <p>សរុបប្រចាំឆ្នាំ៖ ច្បាប់ <strong>{yearAtt.excused}</strong> ដង · គ្មានច្បាប់ <strong className="text-rose-600">{yearAtt.unexcused}</strong> ដង (សរុប {yearAtt.totalAbsent} ដង)</p>
+                          </div>
+
+                          <div className="p-4 rounded-xl border border-slate-200 space-y-1.5">
+                            <p className="font-extrabold text-slate-800 border-b border-slate-100 pb-1">សេចក្ដីសម្រេចប្រចាំឆ្នាំ</p>
+                            <p>ចំណាត់ថ្នាក់ប្រចាំឆ្នាំ៖ <strong className="text-violet-700 tabular-nums">{annRow?.rank ?? '-'}</strong> / {annualReport.filter(a => a.hasAnnual).length}</p>
+                            <p>
+                              ការវាយតម្លៃឡើងថ្នាក់៖{' '}
+                              <strong className={!annRow?.hasAnnual ? 'text-slate-400' : annRow.isPassed ? 'text-emerald-700' : 'text-rose-600'}>
+                                {annRow?.hasAnnual ? (annRow.isPassed ? 'អនុញ្ញាតឱ្យឡើងថ្នាក់' : 'ត្រូវរៀនត្រួតថ្នាក់') : 'មិនទាន់មានទិន្នន័យគ្រប់គ្រាន់'}
+                              </strong>
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="pt-4 grid grid-cols-2 gap-6 text-center text-xs text-slate-700 font-semibold">
+                          <div>
+                            <p>គ្រូទទួលបន្ទុកថ្នាក់</p>
+                            <p className="pt-12 font-bold text-slate-900">{selectedTeacher?.name || config.homeTeacherName}</p>
+                          </div>
+                          <div>
+                            <p>បានឃើញ និងឯកភាព · នាយកសាលា</p>
+                            <p className="pt-12 font-bold text-slate-900">{schoolInfo.directorName}</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* 6.6 រាប់សិស្សតាមមុខវិជ្ជា (Subject Student Count & Grade Distribution) */}
+              {resultsSubTab === 'subject_stats' && (
+                <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-4 print:border-none print:shadow-none print:p-0">
+                  <div className="hidden print:block text-center space-y-1 pb-3 border-b border-slate-300">
+                    <p className="text-xs font-bold">ព្រះរាជាណាចក្រកម្ពុជា · ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                    <p className="text-xs font-bold text-left">{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+                    <h3 className="text-base font-extrabold pt-1">តារាងរាប់ចំនួនសិស្សតាមមុខវិជ្ជា {toArabicClassnameWithPrefix(classroom.name)}</h3>
+                    <p className="text-xs">{resultsPeriodLabel} · ឆ្នាំសិក្សា {config.academicYear}</p>
+                  </div>
+
+                  <div className="print:hidden flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                    <p className="text-xs text-slate-500">
+                      ស្ថិតិចំនួនសិស្សតាមមុខវិជ្ជានីមួយៗ បែងចែកតាមនិទ្ទេស A ដល់ F និងភាគរយជាប់/ធ្លាក់ (គិតលើកម្រិត ៥០%)
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-3.5 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      បោះពុម្ព
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                          <th rowSpan={2} className="px-3 py-2.5 text-center w-10 border-r border-emerald-600 print:border-slate-300">ល.រ</th>
+                          <th rowSpan={2} className="px-4 py-2.5 border-r border-emerald-600 print:border-slate-300">មុខវិជ្ជា</th>
+                          <th rowSpan={2} className="px-2.5 py-2.5 text-center border-r border-emerald-600 print:border-slate-300">អតិបរមា</th>
+                          <th colSpan={2} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">មានពិន្ទុ</th>
+                          <th colSpan={6} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ចំនួនសិស្សតាមនិទ្ទេស</th>
+                          <th colSpan={2} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-900 print:bg-slate-200 print:border-slate-300">ជាប់ (≥៥០%)</th>
+                          <th colSpan={2} className="px-3 py-1.5 text-center border-r border-b border-emerald-600 bg-emerald-900 print:bg-slate-200 print:border-slate-300">ធ្លាក់ (&lt;៥០%)</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center border-r border-emerald-600 bg-emerald-900 print:bg-slate-200 print:border-slate-300">% ជាប់</th>
+                          <th rowSpan={2} className="px-3 py-2.5 text-center bg-emerald-900 print:bg-slate-200">មធ្យមភាគ</th>
+                        </tr>
+                        <tr className="bg-emerald-600 text-white font-bold text-[11px] whitespace-nowrap print:bg-slate-100 print:text-slate-900">
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">សរុប</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 print:border-slate-300">ស្រី</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">A</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">B</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">C</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">D</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">E</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 print:border-slate-300">F</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">សរុប</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 print:border-slate-300">ស្រី</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-500 print:border-slate-300">សរុប</th>
+                          <th className="px-2.5 py-1.5 text-center border-r border-emerald-600 print:border-slate-300">ស្រី</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 tabular-nums font-semibold">
+                        {subjectStatsReport.map((row, idx) => (
+                          <tr key={row.subject.id} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2.5 text-center font-mono text-slate-500 border-r border-slate-100">{idx + 1}</td>
+                            <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 whitespace-nowrap">{row.subject.name}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-slate-500 border-r border-slate-100">{row.maxScore}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono font-bold text-slate-800 border-r border-slate-100">{row.totalCount}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-rose-600 border-r border-slate-100">{row.femaleCount}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-emerald-700 border-r border-slate-100">{row.grades.A}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-teal-700 border-r border-slate-100">{row.grades.B}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-sky-700 border-r border-slate-100">{row.grades.C}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-amber-700 border-r border-slate-100">{row.grades.D}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-orange-700 border-r border-slate-100">{row.grades.E}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-rose-700 border-r border-slate-100">{row.grades.F}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono font-bold text-emerald-700 border-r border-slate-100 bg-emerald-50/30">{row.passedTotal}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-emerald-700 border-r border-slate-100 bg-emerald-50/30">{row.passedFemale}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono font-bold text-rose-600 border-r border-slate-100 bg-rose-50/20">{row.failedTotal}</td>
+                            <td className="px-2.5 py-2.5 text-center font-mono text-rose-600 border-r border-slate-100 bg-rose-50/20">{row.failedFemale}</td>
+                            <td className="px-3 py-2.5 text-center font-mono font-bold text-teal-700 border-r border-slate-100">
+                              {row.totalCount > 0 ? `${row.passRate}%` : '-'}
+                            </td>
+                            <td className="px-3 py-2.5 text-center font-mono font-bold text-slate-800">
+                              {row.totalCount > 0 ? row.meanScore.toFixed(2) : '-'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
       )}
 

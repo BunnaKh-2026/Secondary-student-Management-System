@@ -20,11 +20,11 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
       G7: { isActive: true, maxScore: 40 },
       G8: { isActive: true, maxScore: 40 },
       G9: { isActive: true, maxScore: 40 },
-      G10: { isActive: false, maxScore: 0 },
-      G11_SC: { isActive: false, maxScore: 0 },
-      G11_SS: { isActive: false, maxScore: 0 },
-      G12_SC: { isActive: false, maxScore: 0 },
-      G12_SS: { isActive: false, maxScore: 0 },
+      G10: { isActive: false, maxScore: 50 },
+      G11_SC: { isActive: false, maxScore: 50 },
+      G11_SS: { isActive: false, maxScore: 50 },
+      G12_SC: { isActive: false, maxScore: 50 },
+      G12_SS: { isActive: false, maxScore: 50 },
     }
   },
   {
@@ -34,49 +34,49 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
       G7: { isActive: true, maxScore: 60 },
       G8: { isActive: true, maxScore: 60 },
       G9: { isActive: true, maxScore: 60 },
-      G10: { isActive: false, maxScore: 0 },
-      G11_SC: { isActive: false, maxScore: 0 },
-      G11_SS: { isActive: false, maxScore: 0 },
-      G12_SC: { isActive: false, maxScore: 0 },
-      G12_SS: { isActive: false, maxScore: 0 },
+      G10: { isActive: false, maxScore: 50 },
+      G11_SC: { isActive: false, maxScore: 50 },
+      G11_SS: { isActive: false, maxScore: 50 },
+      G12_SC: { isActive: false, maxScore: 50 },
+      G12_SS: { isActive: false, maxScore: 50 },
     }
   },
   {
     id: 's3',
     name: 'ល្បឿនអំណាន',
     standards: {
-      G7: { isActive: false, maxScore: 100 },
-      G8: { isActive: false, maxScore: 100 },
-      G9: { isActive: false, maxScore: 100 },
-      G10: { isActive: false, maxScore: 0 },
-      G11_SC: { isActive: false, maxScore: 0 },
-      G11_SS: { isActive: false, maxScore: 0 },
-      G12_SC: { isActive: false, maxScore: 0 },
-      G12_SS: { isActive: false, maxScore: 0 },
+      G7: { isActive: false, maxScore: 50 },
+      G8: { isActive: false, maxScore: 50 },
+      G9: { isActive: false, maxScore: 50 },
+      G10: { isActive: false, maxScore: 50 },
+      G11_SC: { isActive: false, maxScore: 50 },
+      G11_SS: { isActive: false, maxScore: 50 },
+      G12_SC: { isActive: false, maxScore: 50 },
+      G12_SS: { isActive: false, maxScore: 50 },
     }
   },
   {
     id: 's4',
     name: 'ភាសាខ្មែរ',
     standards: {
-      G7: { isActive: false, maxScore: 100 },
-      G8: { isActive: false, maxScore: 100 },
-      G9: { isActive: false, maxScore: 100 },
-      G10: { isActive: true, maxScore: 100 },
-      G11_SC: { isActive: false, maxScore: 0 },
-      G11_SS: { isActive: false, maxScore: 0 },
-      G12_SC: { isActive: false, maxScore: 0 },
-      G12_SS: { isActive: false, maxScore: 0 },
+      G7: { isActive: false, maxScore: 50 },
+      G8: { isActive: false, maxScore: 50 },
+      G9: { isActive: false, maxScore: 50 },
+      G10: { isActive: true, maxScore: 150 },
+      G11_SC: { isActive: false, maxScore: 50 },
+      G11_SS: { isActive: false, maxScore: 50 },
+      G12_SC: { isActive: false, maxScore: 50 },
+      G12_SS: { isActive: false, maxScore: 50 },
     }
   },
   {
     id: 's5',
     name: 'អក្សរសាស្ត្រខ្មែរ',
     standards: {
-      G7: { isActive: false, maxScore: 0 },
-      G8: { isActive: false, maxScore: 0 },
-      G9: { isActive: false, maxScore: 0 },
-      G10: { isActive: false, maxScore: 0 },
+      G7: { isActive: false, maxScore: 50 },
+      G8: { isActive: false, maxScore: 50 },
+      G9: { isActive: false, maxScore: 50 },
+      G10: { isActive: false, maxScore: 50 },
       G11_SC: { isActive: true, maxScore: 75 },
       G11_SS: { isActive: true, maxScore: 125 },
       G12_SC: { isActive: true, maxScore: 75 },
@@ -90,7 +90,7 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
       G7: { isActive: true, maxScore: 100 },
       G8: { isActive: true, maxScore: 100 },
       G9: { isActive: true, maxScore: 100 },
-      G10: { isActive: true, maxScore: 100 },
+      G10: { isActive: true, maxScore: 150 },
       G11_SC: { isActive: true, maxScore: 125 },
       G11_SS: { isActive: true, maxScore: 75 },
       G12_SC: { isActive: true, maxScore: 125 },
@@ -103,7 +103,7 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
     standards: {
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
-      G9: { isActive: true, maxScore: 50 },
+      G9: { isActive: true, maxScore: 35 },
       G10: { isActive: true, maxScore: 50 },
       G11_SC: { isActive: true, maxScore: 75 },
       G11_SS: { isActive: true, maxScore: 50 },
@@ -117,8 +117,8 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
     standards: {
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
-      G9: { isActive: true, maxScore: 50 },
-      G10: { isActive: true, maxScore: 50 },
+      G9: { isActive: true, maxScore: 25 },
+      G10: { isActive: true, maxScore: 37 },
       G11_SC: { isActive: true, maxScore: 75 },
       G11_SS: { isActive: true, maxScore: 50 },
       G12_SC: { isActive: true, maxScore: 75 },
@@ -131,8 +131,8 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
     standards: {
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
-      G9: { isActive: true, maxScore: 50 },
-      G10: { isActive: true, maxScore: 50 },
+      G9: { isActive: true, maxScore: 35 },
+      G10: { isActive: true, maxScore: 38 },
       G11_SC: { isActive: true, maxScore: 75 },
       G11_SS: { isActive: true, maxScore: 50 },
       G12_SC: { isActive: true, maxScore: 75 },
@@ -145,8 +145,8 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
     standards: {
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
-      G9: { isActive: true, maxScore: 50 },
-      G10: { isActive: true, maxScore: 50 },
+      G9: { isActive: true, maxScore: 25 },
+      G10: { isActive: true, maxScore: 25 },
       G11_SC: { isActive: true, maxScore: 50 },
       G11_SS: { isActive: true, maxScore: 50 },
       G12_SC: { isActive: true, maxScore: 50 },
@@ -159,8 +159,8 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
     standards: {
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
-      G9: { isActive: true, maxScore: 50 },
-      G10: { isActive: true, maxScore: 50 },
+      G9: { isActive: true, maxScore: 33 },
+      G10: { isActive: true, maxScore: 37 },
       G11_SC: { isActive: true, maxScore: 50 },
       G11_SS: { isActive: true, maxScore: 75 },
       G12_SC: { isActive: true, maxScore: 50 },
@@ -173,8 +173,8 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
     standards: {
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
-      G9: { isActive: true, maxScore: 50 },
-      G10: { isActive: true, maxScore: 50 },
+      G9: { isActive: true, maxScore: 32 },
+      G10: { isActive: true, maxScore: 38 },
       G11_SC: { isActive: true, maxScore: 50 },
       G11_SS: { isActive: true, maxScore: 75 },
       G12_SC: { isActive: true, maxScore: 50 },
@@ -187,8 +187,8 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
     standards: {
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
-      G9: { isActive: true, maxScore: 50 },
-      G10: { isActive: true, maxScore: 50 },
+      G9: { isActive: true, maxScore: 35 },
+      G10: { isActive: true, maxScore: 38 },
       G11_SC: { isActive: true, maxScore: 50 },
       G11_SS: { isActive: true, maxScore: 75 },
       G12_SC: { isActive: true, maxScore: 50 },
@@ -202,21 +202,21 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
       G9: { isActive: true, maxScore: 50 },
-      G10: { isActive: true, maxScore: 50 },
-      G11_SC: { isActive: false, maxScore: 0 },
-      G11_SS: { isActive: false, maxScore: 0 },
-      G12_SC: { isActive: false, maxScore: 0 },
-      G12_SS: { isActive: false, maxScore: 0 },
+      G10: { isActive: true, maxScore: 37 },
+      G11_SC: { isActive: false, maxScore: 50 },
+      G11_SS: { isActive: false, maxScore: 50 },
+      G12_SC: { isActive: false, maxScore: 50 },
+      G12_SS: { isActive: false, maxScore: 50 },
     }
   },
   {
     id: 's15',
     name: 'សេដ្ឋកិច្ចវិទ្យា',
     standards: {
-      G7: { isActive: false, maxScore: 0 },
-      G8: { isActive: false, maxScore: 0 },
-      G9: { isActive: false, maxScore: 0 },
-      G10: { isActive: false, maxScore: 0 },
+      G7: { isActive: false, maxScore: 50 },
+      G8: { isActive: false, maxScore: 50 },
+      G9: { isActive: false, maxScore: 50 },
+      G10: { isActive: false, maxScore: 50 },
       G11_SC: { isActive: true, maxScore: 50 },
       G11_SS: { isActive: true, maxScore: 50 },
       G12_SC: { isActive: true, maxScore: 50 },
@@ -230,7 +230,7 @@ export const STANDARD_SUBJECTS_LAYOUT: SubjectLayoutItem[] = [
       G7: { isActive: true, maxScore: 50 },
       G8: { isActive: true, maxScore: 50 },
       G9: { isActive: true, maxScore: 50 },
-      G10: { isActive: true, maxScore: 50 },
+      G10: { isActive: true, maxScore: 100 },
       G11_SC: { isActive: true, maxScore: 50 },
       G11_SS: { isActive: true, maxScore: 50 },
       G12_SC: { isActive: true, maxScore: 50 },
@@ -387,10 +387,24 @@ export function isSubjectExcludedForCategory(catId: string, subjectName: string,
   const id = subjectId || '';
   const cleanName = name.replace(/\s/g, '');
 
-  if (catId === 'G7' || catId === 'G8' || catId === 'G9' || catId === 'G10') {
+  if (catId === 'G7' || catId === 'G8' || catId === 'G9') {
     // Exclude: អក្សរសាស្ត្រខ្មែរ, សេដ្ឋកិច្ចវិទ្យា, ល្បឿនអំណាន, អប់រំបំណិនជីវិត
     if (id === 's5' || id === 's15' || id === 's3' || id === 's24') return true;
     if (cleanName === 'អក្សរសាស្ត្រខ្មែរ' || cleanName === 'សេដ្ឋកិច្ចវិទ្យា' || cleanName === 'ល្បឿនអំណាន' || cleanName === 'អប់រំបំណិនជីវិត') return true;
+  }
+
+  if (catId === 'G10') {
+    // Exclude: សរសេរតាមអាន, តែងសេចក្ដី/តែងសេចក្តី, អក្សរសាស្ត្រខ្មែរ, សេដ្ឋកិច្ចវិទ្យា, ល្បឿនអំណាន, អប់រំបំណិនជីវិត
+    if (id === 's1' || id === 's2' || id === 's5' || id === 's15' || id === 's3' || id === 's24') return true;
+    if (
+      cleanName === 'សរសេរតាមអាន' ||
+      cleanName === 'តែងសេចក្តី' ||
+      cleanName === 'តែងសេចក្ដី' ||
+      cleanName === 'អក្សរសាស្ត្រខ្មែរ' ||
+      cleanName === 'សេដ្ឋកិច្ចវិទ្យា' ||
+      cleanName === 'ល្បឿនអំណាន' ||
+      cleanName === 'អប់រំបំណិនជីវិត'
+    ) return true;
   }
 
   if (catId === 'G11_SC' || catId === 'G11_SS' || catId === 'G12_SC' || catId === 'G12_SS') {
@@ -416,13 +430,27 @@ export function isSubjectExcludedForGrade(grade: string, subjectName: string, su
   const id = subjectId || '';
   const cleanName = name.replace(/\s/g, '');
 
-  if (g === '៧' || g === '៨' || g === '៩' || g === '១០') {
+  if (g === '៧' || g === '៨' || g === '៩' || g === '7' || g === '8' || g === '9') {
     // Exclude: អក្សរសាស្ត្រខ្មែរ, សេដ្ឋកិច្ចវិទ្យា, ល្បឿនអំណាន, អប់រំបំណិនជីវិត
     if (id === 's5' || id === 's15' || id === 's3' || id === 's24') return true;
     if (cleanName === 'អក្សរសាស្ត្រខ្មែរ' || cleanName === 'សេដ្ឋកិច្ចវិទ្យា' || cleanName === 'ល្បឿនអំណាន' || cleanName === 'អប់រំបំណិនជីវិត') return true;
   }
 
-  if (g === '១១' || g === '១២') {
+  if (g === '១០' || g === '10') {
+    // Exclude: សរសេរតាមអាន, តែងសេចក្ដី/តែងសេចក្តី, អក្សរសាស្ត្រខ្មែរ, សេដ្ឋកិច្ចវិទ្យា, ល្បឿនអំណាន, អប់រំបំណិនជីវិត
+    if (id === 's1' || id === 's2' || id === 's5' || id === 's15' || id === 's3' || id === 's24') return true;
+    if (
+      cleanName === 'សរសេរតាមអាន' ||
+      cleanName === 'តែងសេចក្តី' ||
+      cleanName === 'តែងសេចក្ដី' ||
+      cleanName === 'អក្សរសាស្ត្រខ្មែរ' ||
+      cleanName === 'សេដ្ឋកិច្ចវិទ្យា' ||
+      cleanName === 'ល្បឿនអំណាន' ||
+      cleanName === 'អប់រំបំណិនជីវិត'
+    ) return true;
+  }
+
+  if (g === '១១' || g === '១២' || g === '11' || g === '12') {
     // Exclude: សរសេរតាមអាន, តែងសេចក្ដី/តែងសេចក្តី, ល្បឿនអំណាន, ភាសាខ្មែរ, គេហវិទ្យា, អប់រំបំណិនជីវិត
     if (id === 's1' || id === 's2' || id === 's3' || id === 's4' || id === 's14' || id === 's24') return true;
     if (
@@ -446,12 +474,13 @@ export function getDefaultSubjectsForClass(grade: string, classType?: string): a
     .map(subLayout => {
       // If standards define G7, etc.
       const std = subLayout.standards[catKey] || { isActive: false, maxScore: 50 };
+      const maxScore = std.maxScore > 0 ? std.maxScore : 50;
       return {
         id: subLayout.id,
         name: subLayout.name,
         isActive: std.isActive,
-        maxScore: std.maxScore > 0 ? std.maxScore : 50,
-        coefficient: std.maxScore > 0 ? std.maxScore / 50 : 1,
+        maxScore,
+        coefficient: parseFloat((maxScore / 50).toFixed(2)),
       };
     });
 }
@@ -507,12 +536,13 @@ export function getStandardSubjectsForCategory(catId: string): any[] {
     .filter(subLayout => !isSubjectExcludedForCategory(catId, subLayout.name, subLayout.id))
     .map(subLayout => {
       const std = subLayout.standards[catId] || { isActive: false, maxScore: 50 };
+      const maxScore = std.maxScore > 0 ? std.maxScore : 50;
       return {
         id: subLayout.id,
         name: subLayout.name,
         isActive: std.isActive,
-        maxScore: std.maxScore > 0 ? std.maxScore : 50,
-        coefficient: std.maxScore > 0 ? std.maxScore / 50 : 1,
+        maxScore,
+        coefficient: parseFloat((maxScore / 50).toFixed(2)),
         code: SUBJECT_CODES_MAP[subLayout.id] || subLayout.id.toUpperCase(),
       };
     });

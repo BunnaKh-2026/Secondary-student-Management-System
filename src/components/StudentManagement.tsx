@@ -1124,7 +1124,7 @@ export default function StudentManagement({
     const mons: { [key: string]: string[] } = {};
     
     classrooms.forEach(c => {
-      const rawSubs = c.preStartConfig?.subjects || DEFAULT_SUBJECTS;
+      const rawSubs = c.preStartConfig?.subjects || getDefaultSubjectsForClass(c.grade, c.classType);
       subs[c.id] = rawSubs.filter(sub => !isSubjectExcludedForGrade(c.grade, sub.name, sub.id));
       mons[c.id] = c.preStartConfig?.activeMonthsForAverage || ['វិច្ឆិកា', 'ធ្នូ', 'មករា', 'កុម្ភៈ', 'មីនា'];
     });
@@ -1166,7 +1166,7 @@ export default function StudentManagement({
             name: ex.name,
             isActive: ex.isActive !== undefined ? ex.isActive : true,
             maxScore,
-            coefficient: maxScore / 50,
+            coefficient: parseFloat((maxScore / 50).toFixed(2)),
             code: ex.code || ex.id.toUpperCase(),
           };
         });
@@ -1193,7 +1193,7 @@ export default function StudentManagement({
           semester1Months: ['វិច្ឆិកា', 'ធ្នូ', 'មករា', 'កុម្ភៈ', 'មីនា'],
           semester2Months: ['មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា'],
           activeMonthsForAverage: ['វិច្ឆិកា', 'ធ្នូ', 'មករា', 'កុម្ភៈ', 'មីនា'],
-          subjects: DEFAULT_SUBJECTS,
+          subjects: getDefaultSubjectsForClass(c.grade, c.classType),
         };
         return {
           ...c,
@@ -1325,7 +1325,7 @@ export default function StudentManagement({
           return { 
             ...s, 
             maxScore: maxVal,
-            coefficient: maxVal / 50
+            coefficient: parseFloat((maxVal / 50).toFixed(2))
           };
         }
         return s;
@@ -1369,7 +1369,7 @@ export default function StudentManagement({
       name: newSubjectName.trim(),
       isActive: true,
       maxScore,
-      coefficient: maxScore / 50,
+      coefficient: parseFloat((maxScore / 50).toFixed(2)),
       code: code.toUpperCase()
     };
 
@@ -1411,7 +1411,7 @@ export default function StudentManagement({
             name: editSubjectName.trim(),
             code: (editSubjectCode.trim() || s.code || s.id).toUpperCase(),
             maxScore,
-            coefficient: maxScore / 50,
+            coefficient: parseFloat((maxScore / 50).toFixed(2)),
           };
         }
         return s;
@@ -1461,7 +1461,7 @@ export default function StudentManagement({
           semester1Months: ['វិច្ឆិកា', 'ធ្នូ', 'មករា', 'កុម្ភៈ', 'មីនា'],
           semester2Months: ['មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា'],
           activeMonthsForAverage: ['វិច្ឆិកា', 'ធ្នូ', 'មករា', 'កុម្ភៈ', 'មីនា'],
-          subjects: DEFAULT_SUBJECTS,
+          subjects: getDefaultSubjectsForClass(c.grade, c.classType),
         };
         return {
           ...c,
@@ -2961,7 +2961,7 @@ export default function StudentManagement({
                                   {/* Calculated Coefficient column */}
                                   <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-100">
                                     <span className="text-[11px] font-extrabold text-violet-700 select-none font-sans inline-block whitespace-nowrap">
-                                      {`${(mx / 50).toFixed(1).replace(/\.0$/, '')}`}
+                                      {`${(mx / 50).toFixed(2).replace(/\.?0+$/, '')}`}
                                     </span>
                                   </td>
 
@@ -5064,7 +5064,7 @@ export default function StudentManagement({
                     មេគុណស្វ័យប្រវត្ត
                   </label>
                   <div className="w-full px-3 py-2 bg-slate-50 border border-slate-100 rounded-lg text-xs font-extrabold text-violet-700 select-none">
-                    × {((parseFloat(newSubjectMaxScore as string) || 0) / 50).toFixed(1).replace(/\.0$/, '')}
+                    × {((parseFloat(newSubjectMaxScore as string) || 0) / 50).toFixed(2).replace(/\.?0+$/, '')}
                   </div>
                 </div>
               </div>
@@ -5171,7 +5171,7 @@ export default function StudentManagement({
                     មេគុណស្វ័យប្រវត្ត
                   </label>
                   <div className="w-full px-3 py-2 bg-slate-50 border border-slate-100 rounded-lg text-xs font-extrabold text-teal-700 select-none">
-                    × {((parseFloat(editSubjectMaxScore as string) || 0) / 50).toFixed(1).replace(/\.0$/, '')}
+                    × {((parseFloat(editSubjectMaxScore as string) || 0) / 50).toFixed(2).replace(/\.?0+$/, '')}
                   </div>
                 </div>
               </div>
