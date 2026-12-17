@@ -2157,7 +2157,7 @@ export default function StudentManagement({
       case 'classes':
         return {
           title: 'គ្រប់គ្រងថ្នាក់រៀន',
-          desc: 'គ្រប់គ្រងពិន្ទុប្រឡង និងវត្តមានសិស្ស តាមថ្នាក់នីមួយៗ',
+          desc: '',
         };
       case 'coefficients':
         return {

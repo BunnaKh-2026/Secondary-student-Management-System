@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   School, LayoutDashboard, Users, GraduationCap, Settings, 
   HelpCircle, Menu, X, Globe, Calendar, LogOut, CheckCircle,
-  RefreshCw, CheckSquare, Award, ArrowLeft, Percent, ChevronDown, ChevronRight
+  RefreshCw, CheckSquare, Award, ArrowLeft, Percent, ChevronDown, ChevronRight, FileText
 } from 'lucide-react';
 import { getSystemState, saveSystemState, SystemState } from './data/mockData';
 import { SchoolInfo, Teacher, Classroom, Student, StudentScore, StudentAttendance, TeacherAttendance, HomeTeacherTask, PreStartConfig } from './types';
@@ -14,6 +14,7 @@ import TeacherManagement from './components/TeacherManagement';
 import StudentManagement from './components/StudentManagement';
 import ClassroomDetails from './components/ClassroomDetails';
 import GradingSettings from './components/GradingSettings';
+import SchoolReports from './components/SchoolReports';
 
 // Academic years generation helper
 function toKhmerDigits(num: number | string): string {
@@ -240,43 +241,43 @@ export default function App() {
       )}
 
       {/* 2. UPPER BANNER HEADER (Hidden on Print layout, stretching completely across the screen width) */}
-      <header className="print:hidden fixed top-0 left-0 right-0 z-50 h-[88px] sm:h-16 bg-white border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between px-4 sm:px-6 py-1 sm:py-0">
-        <div className="flex items-center justify-start gap-1 w-full sm:w-auto h-11 sm:h-16">
+      <header className="print:hidden fixed top-0 left-0 right-0 z-50 h-[76px] sm:h-12 bg-[#2e806d] border-b border-[#246657] text-white shadow-xs flex flex-col sm:flex-row sm:items-center justify-between px-4 sm:px-6 py-0.5 sm:py-0">
+        <div className="flex items-center justify-start gap-1 w-full sm:w-auto h-10 sm:h-12">
           {/* Universal hamburger menu toggle for showing and hiding sidebar on both desktop & mobile */}
           <button
             onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className="p-1 hover:bg-slate-100 text-slate-600 hover:text-slate-900 rounded-xl cursor-pointer flex items-center justify-center transition-colors"
+            className="p-1 hover:bg-white/15 text-white/90 hover:text-white rounded-xl cursor-pointer flex items-center justify-center transition-colors"
             title="បង្ហាញ/លាក់ម៉ឺនុយខាងឆ្វេង"
           >
-            <Menu className="w-5.5 h-5.5" />
+            <Menu className="w-5 h-5" />
           </button>
 
           <button
             onClick={() => window.location.reload()}
-            className="p-1 hover:bg-blue-50 text-blue-600 hover:text-blue-800 rounded-xl cursor-pointer flex items-center justify-center transition-colors"
+            className="p-1 hover:bg-white/15 text-white/90 hover:text-white rounded-xl cursor-pointer flex items-center justify-center transition-colors"
             title="ផ្ទុកឡើងវិញ (Refresh)"
             type="button"
           >
-            <RefreshCw className="w-4.5 h-4.5 animate-hover-spin" />
+            <RefreshCw className="w-4 h-4 animate-hover-spin" />
           </button>
 
           {/* Title changes dynamically based on screen width */}
-          <span className="text-[16px] xs:text-[18px] sm:text-[20px] font-serif text-slate-800 font-bold lg:hidden whitespace-nowrap pl-0.5">
+          <span className="text-[15px] xs:text-[17px] sm:text-[19px] font-serif text-white font-bold lg:hidden whitespace-nowrap pl-0.5">
             ប្រព័ន្ធគ្រប់គ្រងទិន្នន័យសិស្ស
           </span>
-          <span className="text-[20px] md:text-[21px] font-serif text-slate-800 font-bold lg:inline hidden whitespace-nowrap pl-0.5">
+          <span className="text-[19px] md:text-[20px] font-serif text-white font-bold lg:inline hidden whitespace-nowrap pl-0.5">
             ប្រព័ន្ធគ្រប់គ្រងទិន្នន័យសិស្សមធ្យមសិក្សា
           </span>
         </div>
 
-        <div className="flex items-center justify-center sm:justify-end w-full sm:w-auto h-9 sm:h-16 shrink-0">
+        <div className="flex items-center justify-center sm:justify-end w-full sm:w-auto h-8 sm:h-12 shrink-0">
           <div className="relative select-none w-[165px]">
             <button
               onClick={() => setIsAcademicYearOpen(!isAcademicYearOpen)}
-              className="px-3 py-1 bg-white border border-purple-500 rounded-xl flex items-center gap-1 text-xs font-semibold text-purple-600 shadow-xs w-full h-[32px] justify-between cursor-pointer focus:outline-none"
+              className="px-3 py-1 bg-white hover:bg-emerald-50 border border-[#145345]/30 rounded-xl flex items-center gap-1 text-xs text-[#0f3d33] shadow-sm w-full h-[30px] justify-between cursor-pointer focus:outline-none transition-colors"
             >
-              <span className="text-purple-500 font-bold whitespace-nowrap">ឆ្នាំសិក្សា ៖</span>
-              <span className="text-purple-700 font-bold whitespace-nowrap">
+              <span className="text-[#145345] whitespace-nowrap">ឆ្នាំសិក្សា ៖</span>
+              <span className="text-[#092b24] whitespace-nowrap">
                 {ACADEMIC_YEARS_LIST.find((y) => y.val === selectedAcademicYear)?.label || selectedAcademicYear}
               </span>
             </button>
@@ -290,7 +291,7 @@ export default function App() {
                 />
                 
                 {/* Rounded, offset downwards, centered dropdown menu list with custom scrollbar */}
-                <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 bg-white border border-purple-500 rounded-2xl shadow-md py-1.5 max-h-72 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-purple-100/30 [&::-webkit-scrollbar-thumb]:bg-purple-300 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-purple-400">
+                <div className="absolute left-0 right-0 top-[calc(100%+6px)] z-50 bg-white border border-[#145345]/40 rounded-2xl shadow-md py-1.5 max-h-72 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-teal-100/30 [&::-webkit-scrollbar-thumb]:bg-teal-400 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-teal-500">
                   {ACADEMIC_YEARS_LIST.map((item) => (
                     <button
                       key={item.val}
@@ -298,10 +299,10 @@ export default function App() {
                         setSelectedAcademicYear(item.val);
                         setIsAcademicYearOpen(false);
                       }}
-                      className={`w-full py-1.75 text-xs font-bold text-center transition-colors block cursor-pointer select-none ${
+                      className={`w-full py-1.75 text-xs text-center transition-colors block cursor-pointer select-none ${
                         selectedAcademicYear === item.val
-                          ? 'text-purple-700 bg-purple-100/50'
-                          : 'text-purple-600 hover:bg-purple-50/70'
+                          ? 'text-[#092b24] bg-teal-100/80'
+                          : 'text-[#145345] hover:bg-teal-50'
                       }`}
                       style={{ fontFamily: '"Khmer OS Siemreap", "Siemreap", sans-serif' }}
                     >
@@ -316,7 +317,7 @@ export default function App() {
       </header>
 
       {/* 1. LEFT SIDEBAR NAVIGATION PANEL (Hidden on Print layout, fully toggleable) */}
-      <aside className={`print:hidden fixed inset-y-0 left-0 z-40 w-fit min-w-[148px] bg-white border-r border-slate-200 text-slate-800 flex flex-col justify-between transition-transform duration-300 transform pt-[88px] sm:pt-16 ${
+      <aside className={`print:hidden fixed inset-y-0 left-0 z-40 w-fit min-w-[148px] bg-white border-r border-slate-200 text-slate-800 flex flex-col justify-between transition-transform duration-300 transform pt-[76px] sm:pt-12 ${
         isSidebarOpen ? 'translate-x-0 md:sticky md:top-0 md:h-screen md:shrink-0' : '-translate-x-full'
       }`}>
         <div className="flex-1 flex flex-col overflow-y-auto">
@@ -457,6 +458,19 @@ export default function App() {
                   <School className="w-4 h-4 shrink-0" />
                   គ្រប់គ្រងថ្នាក់រៀន
                 </button>
+
+                {/* ប៊ូតុង របាយការណ៍ (School Reports) */}
+                <button
+                  onClick={() => handleNavigate('reports')}
+                  className={`w-full flex items-center gap-2 px-2 py-1.75 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'reports' && !selectedClassroomId
+                      ? 'bg-teal-600 text-white shadow-xs font-extrabold'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                  }`}
+                >
+                  <FileText className="w-4 h-4 shrink-0" />
+                  របាយការណ៍
+                </button>
               </>
             )}
 
@@ -492,8 +506,8 @@ export default function App() {
                 {/* Sub-tabs under selected class */}
                 <div className="space-y-0.5 pt-1">
                   {[
-                    { id: 'register', label: 'បញ្ជីឈ្មោះសិស្ស', icon: Users },
                     { id: 'config', label: 'ព័ត៌មានគ្រូបន្ទុកថ្នាក់', icon: Settings },
+                    { id: 'register', label: 'បញ្ជីឈ្មោះសិស្ស', icon: Users },
                     { id: 'tasks', label: 'ភារកិច្ចគ្រូបន្ទុកថ្នាក់', icon: CheckSquare },
                     { id: 'attendance', label: 'វត្តមានសិស្ស', icon: Calendar },
                     { id: 'scores', label: 'ស្រង់ពិន្ទុសិស្ស', icon: GraduationCap },
@@ -728,7 +742,7 @@ export default function App() {
       </aside>
 
       {/* 2. MAIN APP CONTAINER WRAPPER */}
-      <div className={`flex-1 flex flex-col pt-[88px] sm:pt-16 print:pt-0 print:pl-0 transition-all duration-300 focus:outline-none min-w-0 max-w-full overflow-hidden print:overflow-visible ${
+      <div className={`flex-1 flex flex-col pt-[76px] sm:pt-12 print:pt-0 print:pl-0 transition-all duration-300 focus:outline-none min-w-0 max-w-full overflow-hidden print:overflow-visible ${
         (activeTab === 'teachers' || activeTab === 'students') ? 'h-full overflow-hidden' : ''
       }`}>
         
@@ -824,6 +838,27 @@ export default function App() {
                       setIsAttendanceMenuOpen(false);
                     }}
                     activeSubTab={activeStudentSubTab}
+                  />
+                )}
+
+                {activeTab === 'reports' && (
+                  <SchoolReports
+                    schoolInfo={state.schoolInfo}
+                    classrooms={state.classrooms}
+                    students={state.students}
+                    teachers={state.teachers}
+                    studentScores={state.studentScores}
+                    studentAttendance={state.studentAttendance}
+                    teacherAttendance={state.teacherAttendance}
+                    academicYear={ACADEMIC_YEARS_LIST.find((y) => y.val === selectedAcademicYear)?.label || selectedAcademicYear}
+                    onSelectClassroom={(classId) => {
+                      setSelectedClassroomId(classId);
+                      setClassroomActiveTab('register');
+                      setIsTasksMenuOpen(false);
+                      setIsScoresMenuOpen(false);
+                      setIsResultsMenuOpen(false);
+                      setIsAttendanceMenuOpen(false);
+                    }}
                   />
                 )}
               </>
