@@ -2,12 +2,13 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { 
   ArrowLeft, Settings, Users, CheckSquare, Edit, FileText, 
   Calendar, Award, Plus, Trash2, CheckCircle2, Save, X, Star, Printer,
-  Search, Eye, Edit2, GraduationCap, BookOpen, BarChart3, ChevronLeft, ChevronRight
+  Search, Eye, Edit2, GraduationCap, BookOpen, BarChart3, ChevronLeft, ChevronRight,
+  Sparkles, Tag, Package, ClipboardList
 } from 'lucide-react';
 import { 
   Classroom, Student, StudentScore, StudentAttendance, 
   HomeTeacherTask, PreStartConfig, SubjectConfig, SchoolInfo,
-  Teacher
+  Teacher, CleaningScheduleDay, ClassroomInventoryItem
 } from '../types';
 import { getDefaultSubjectsForClass, isSubjectExcludedForGrade } from '../data/subjectLayouts';
 
@@ -126,6 +127,7 @@ const calculateTeacherAge = (dobStr: string, teacherAgeLimitDate?: string): stri
 };
 
 export type ResultsSubTab = 'ranking' | 'honor' | 'study_info' | 'report_card' | 'sikha_karik' | 'subject_stats';
+export type TasksSubTab = 'cleaning' | 'desk_labels' | 'inventory' | 'attendance_sheet';
 
 interface ClassroomDetailsProps {
   classroom: Classroom;
@@ -145,6 +147,8 @@ interface ClassroomDetailsProps {
   onUpdateStudents?: (students: Student[]) => void;
   activeTab?: 'config' | 'register' | 'tasks' | 'scores' | 'results' | 'attendance';
   onActiveTabChange?: (tab: 'config' | 'register' | 'tasks' | 'scores' | 'results' | 'attendance') => void;
+  tasksSubTab?: TasksSubTab;
+  onTasksSubTabChange?: (subTab: TasksSubTab) => void;
   scoreSubTab?: 'monthly' | 'semester' | 'annual';
   onScoreSubTabChange?: (subTab: 'monthly' | 'semester' | 'annual') => void;
   resultsSubTab?: ResultsSubTab;
@@ -159,18 +163,17 @@ export default function ClassroomDetails({
   students,
   studentScores,
   studentAttendance,
-  htTasks,
   schoolInfo,
   teachers = [],
-  onUpdateTeachers,
   onBack,
   onUpdatePreStartConfig,
   onUpdateScores,
   onUpdateAttendance,
-  onUpdateHTTasks,
   onUpdateStudents,
   activeTab: activeTabProp,
   onActiveTabChange: onActiveTabChangeProp,
+  tasksSubTab: tasksSubTabProp,
+  onTasksSubTabChange: onTasksSubTabChangeProp,
   scoreSubTab: scoreSubTabProp,
   onScoreSubTabChange: onScoreSubTabChangeProp,
   resultsSubTab: resultsSubTabProp,
@@ -180,12 +183,15 @@ export default function ClassroomDetails({
 }: ClassroomDetailsProps) {
   // Navigation Tabs specific to ClassroomDetails
   const [localActiveTab, setLocalActiveTab] = useState<'config' | 'register' | 'tasks' | 'scores' | 'results' | 'attendance'>('register');
+  const [localTasksSubTab, setLocalTasksSubTab] = useState<TasksSubTab>('cleaning');
   const [localScoreSubTab, setLocalScoreSubTab] = useState<'monthly' | 'semester' | 'annual'>('monthly');
   const [localResultsSubTab, setLocalResultsSubTab] = useState<ResultsSubTab>('ranking');
   const [localAttendanceSubTab, setLocalAttendanceSubTab] = useState<'monthly' | 'semester' | 'annual'>('monthly');
 
   const activeTab = activeTabProp !== undefined ? activeTabProp : localActiveTab;
   const setActiveTab = onActiveTabChangeProp !== undefined ? onActiveTabChangeProp : setLocalActiveTab;
+  const tasksSubTab = tasksSubTabProp !== undefined ? tasksSubTabProp : localTasksSubTab;
+  const setTasksSubTab = onTasksSubTabChangeProp !== undefined ? onTasksSubTabChangeProp : setLocalTasksSubTab;
   const scoreSubTab = scoreSubTabProp !== undefined ? scoreSubTabProp : localScoreSubTab;
   const setScoreSubTab = onScoreSubTabChangeProp !== undefined ? onScoreSubTabChangeProp : setLocalScoreSubTab;
   const resultsSubTab = resultsSubTabProp !== undefined ? resultsSubTabProp : localResultsSubTab;
@@ -196,7 +202,7 @@ export default function ClassroomDetails({
   // Load / Initialize PreStartConfig
   const config: PreStartConfig = useMemo(() => {
     const defaultSubs = getDefaultSubjectsForClass(classroom.grade, classroom.classType);
-    const baseConfig = classroom.preStartConfig || {
+    const baseConfig: PreStartConfig = classroom.preStartConfig || {
       classroomId: classroom.id,
       homeTeacherName: 'មិនទាន់កំណត់',
       academicYear: '២០២៥-២០២៦',
@@ -204,11 +210,16 @@ export default function ClassroomDetails({
       semester2Months: ['មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា'],
       activeMonthsForAverage: ['វិច្ឆិកា', 'ធ្នូ'],
       subjects: defaultSubs,
+      semesterSubjects: defaultSubs,
     };
     const effectiveSubs = baseConfig.subjects && baseConfig.subjects.length > 0 ? baseConfig.subjects : defaultSubs;
+    const effectiveSemSubs = baseConfig.semesterSubjects && baseConfig.semesterSubjects.length > 0
+      ? baseConfig.semesterSubjects
+      : effectiveSubs;
     return {
       ...baseConfig,
       subjects: effectiveSubs.filter(sub => !isSubjectExcludedForGrade(classroom.grade, sub.name, sub.id)),
+      semesterSubjects: effectiveSemSubs.filter(sub => !isSubjectExcludedForGrade(classroom.grade, sub.name, sub.id)),
     };
   }, [classroom]);
 
@@ -218,9 +229,22 @@ export default function ClassroomDetails({
   const [activeMonthsLocal, setActiveMonthsLocal] = useState<string[]>(config.activeMonthsForAverage);
   const [subjectsLocal, setSubjectsLocal] = useState<SubjectConfig[]>(config.subjects);
 
-  // Home Teacher tasks helper State
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskDeadline, setNewTaskDeadline] = useState(new Date().toISOString().split('T')[0]);
+  // Desk Labels, Inventory & Attendance Sheet UI states
+  const [deskLabelCols, setDeskLabelCols] = useState<2 | 3>(3);
+  const [deskLabelShowPhoto, setDeskLabelShowPhoto] = useState(false);
+  const [deskLabelShowId, setDeskLabelShowId] = useState(true);
+  const [deskLabelSearch, setDeskLabelSearch] = useState('');
+
+  const [newInvName, setNewInvName] = useState('');
+  const [newInvUnit, setNewInvUnit] = useState('ឈុត');
+  const [newInvQty, setNewInvQty] = useState<number>(1);
+  const [newInvGood, setNewInvGood] = useState<number>(1);
+  const [newInvDamaged, setNewInvDamaged] = useState<number>(0);
+  const [newInvNotes, setNewInvNotes] = useState('');
+
+  const [trackSheetDaysCount, setTrackSheetDaysCount] = useState<26 | 28 | 30 | 31>(31);
+  const [trackSheetShowRecorded, setTrackSheetShowRecorded] = useState(true);
+  const [trackSheetSearch, setTrackSheetSearch] = useState('');
 
   // Filter students belonging to this class
   const classStudents = useMemo(() => students.filter(s => s.classroomId === classroom.id), [students, classroom]);
@@ -453,10 +477,11 @@ export default function ClassroomDetails({
   // Load semester exam scores to local edit buffers when changing selected semester
   useEffect(() => {
     const buffers: typeof editingSemesterScoresLocal = {};
+    const semSubs = config.semesterSubjects || config.subjects;
     classStudents.forEach(s => {
       const dbScore = studentScores.find(sc => sc.studentId === s.id && sc.month === selectedSemester);
       buffers[s.id] = {};
-      config.subjects.forEach(sub => {
+      semSubs.forEach(sub => {
         if (sub.isActive) {
           buffers[s.id][sub.id] = dbScore?.scores[sub.id] !== undefined ? String(dbScore.scores[sub.id]) : '';
         }
@@ -494,31 +519,165 @@ export default function ClassroomDetails({
     setSubjectsLocal(subjectsLocal.map(s => s.id === subId ? { ...s, coefficient: val } : s));
   };
 
-  // HT TASKS ACTIONS
-  const classTasks = useMemo(() => htTasks.filter(t => t.classroomId === classroom.id), [htTasks, classroom]);
-  
-  const handleAddTask = (e: React.FormEvent) => {
+  // HOME TEACHER DUTIES (ភារកិច្ចគ្រូបន្ទុកថ្នាក់): Cleaning Roster, Inventory, Attendance Sheet
+  const DEFAULT_CLEANING_DAYS: CleaningScheduleDay[] = useMemo(() => [
+    { day: 'ចន្ទ', groupName: 'ក្រុមទី ១', studentIds: [], tasks: 'បោសសម្អាតថ្នាក់ លុបក្ដារខៀន និងស្រោចផ្កា' },
+    { day: 'អង្គារ', groupName: 'ក្រុមទី ២', studentIds: [], tasks: 'បោសសម្អាតថ្នាក់ លុបក្ដារខៀន និងរៀបចំតុកៅអី' },
+    { day: 'ពុធ', groupName: 'ក្រុមទី ៣', studentIds: [], tasks: 'បោសសម្អាតថ្នាក់ លុបក្ដារខៀន និងចាក់សំរាម' },
+    { day: 'ព្រហស្បតិ៍', groupName: 'ក្រុមទី ៤', studentIds: [], tasks: 'បោសសម្អាតថ្នាក់ ជូតបង្អួច និងស្រោចផ្កា' },
+    { day: 'សុក្រ', groupName: 'ក្រុមទី ៥', studentIds: [], tasks: 'បោសសម្អាតថ្នាក់ លុបក្ដារខៀន និងរៀបចំតុកៅអី' },
+    { day: 'សៅរ៍', groupName: 'ក្រុមទី ៦', studentIds: [], tasks: 'សម្អាតទូទៅក្នុងថ្នាក់ និងបរិវេណជុំវិញថ្នាក់' },
+  ], []);
+
+  const cleaningRoster: CleaningScheduleDay[] = useMemo(() => {
+    if (config.cleaningRoster && config.cleaningRoster.length > 0) {
+      return config.cleaningRoster;
+    }
+    return DEFAULT_CLEANING_DAYS;
+  }, [config.cleaningRoster, DEFAULT_CLEANING_DAYS]);
+
+  const saveCleaningRoster = (nextRoster: CleaningScheduleDay[]) => {
+    onUpdatePreStartConfig(classroom.id, {
+      ...config,
+      cleaningRoster: nextRoster,
+    });
+  };
+
+  const handleAutoAssignCleaningRoster = () => {
+    if (classStudents.length === 0) return;
+    const buckets: string[][] = DEFAULT_CLEANING_DAYS.map(() => []);
+    classStudents.forEach((student, idx) => {
+      buckets[idx % 6].push(student.id);
+    });
+    const nextRoster: CleaningScheduleDay[] = cleaningRoster.map((dayItem, idx) => {
+      const assignedIds = buckets[idx] || [];
+      return {
+        ...dayItem,
+        studentIds: assignedIds,
+        leaderId: assignedIds[0] || undefined,
+      };
+    });
+    saveCleaningRoster(nextRoster);
+  };
+
+  const handleAddCleaningStudent = (dayIndex: number, studentId: string) => {
+    if (!studentId) return;
+    const nextRoster = cleaningRoster.map((item, idx) => {
+      if (idx !== dayIndex) return item;
+      if (item.studentIds.includes(studentId)) return item;
+      const nextIds = [...item.studentIds, studentId];
+      return {
+        ...item,
+        studentIds: nextIds,
+        leaderId: item.leaderId || studentId,
+      };
+    });
+    saveCleaningRoster(nextRoster);
+  };
+
+  const handleRemoveCleaningStudent = (dayIndex: number, studentId: string) => {
+    const nextRoster = cleaningRoster.map((item, idx) => {
+      if (idx !== dayIndex) return item;
+      const nextIds = item.studentIds.filter(id => id !== studentId);
+      return {
+        ...item,
+        studentIds: nextIds,
+        leaderId: item.leaderId === studentId ? nextIds[0] : item.leaderId,
+      };
+    });
+    saveCleaningRoster(nextRoster);
+  };
+
+  const handleToggleCleaningLeader = (dayIndex: number, studentId: string) => {
+    const nextRoster = cleaningRoster.map((item, idx) => {
+      if (idx !== dayIndex) return item;
+      return {
+        ...item,
+        leaderId: item.leaderId === studentId ? undefined : studentId,
+      };
+    });
+    saveCleaningRoster(nextRoster);
+  };
+
+  const handleUpdateCleaningField = (dayIndex: number, field: 'groupName' | 'tasks', value: string) => {
+    const nextRoster = cleaningRoster.map((item, idx) =>
+      idx === dayIndex ? { ...item, [field]: value } : item
+    );
+    saveCleaningRoster(nextRoster);
+  };
+
+  const inventoryItems: ClassroomInventoryItem[] = useMemo(
+    () => config.inventoryItems || [],
+    [config.inventoryItems]
+  );
+
+  const saveInventoryItems = (nextItems: ClassroomInventoryItem[]) => {
+    onUpdatePreStartConfig(classroom.id, {
+      ...config,
+      inventoryItems: nextItems,
+    });
+  };
+
+  const handleAddInventoryItem = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTaskTitle.trim()) return;
-    const newTask: HomeTeacherTask = {
-      id: `TSK-${Date.now()}`,
-      classroomId: classroom.id,
-      title: newTaskTitle.trim(),
-      deadline: newTaskDeadline,
-      isCompleted: false,
+    if (!newInvName.trim()) return;
+    const qty = Math.max(0, Number(newInvQty) || 0);
+    const good = Math.max(0, Math.min(qty, Number(newInvGood) || 0));
+    const damaged = Math.max(0, Number(newInvDamaged) || 0);
+    const newItem: ClassroomInventoryItem = {
+      id: `INV-${Date.now()}`,
+      name: newInvName.trim(),
+      unit: newInvUnit.trim() || 'គ្រឿង',
+      quantity: qty,
+      goodCount: good,
+      damagedCount: damaged,
+      notes: newInvNotes.trim(),
     };
-    onUpdateHTTasks([...htTasks, newTask]);
-    setNewTaskTitle('');
+    saveInventoryItems([...inventoryItems, newItem]);
+    setNewInvName('');
+    setNewInvUnit('ឈុត');
+    setNewInvQty(1);
+    setNewInvGood(1);
+    setNewInvDamaged(0);
+    setNewInvNotes('');
   };
 
-  const handleToggleTask = (taskId: string) => {
-    const updated = htTasks.map(t => t.id === taskId ? { ...t, isCompleted: !t.isCompleted } : t);
-    onUpdateHTTasks(updated);
+  const handleUpdateInventoryItem = (
+    itemId: string,
+    field: keyof ClassroomInventoryItem,
+    value: string | number
+  ) => {
+    const nextItems = inventoryItems.map(item =>
+      item.id === itemId ? { ...item, [field]: value } : item
+    );
+    saveInventoryItems(nextItems);
   };
 
-  const handleDeleteTask = (taskId: string) => {
-    onUpdateHTTasks(htTasks.filter(t => t.id !== taskId));
+  const handleDeleteInventoryItem = (itemId: string) => {
+    saveInventoryItems(inventoryItems.filter(item => item.id !== itemId));
   };
+
+  const handleSeedDefaultInventory = () => {
+    const studentDesks = Math.max(15, Math.ceil(classStudents.length / 2));
+    const defaultItems: ClassroomInventoryItem[] = [
+      { id: `INV-${Date.now()}-1`, name: 'តុ-កៅអីសិស្ស', unit: 'ឈុត', quantity: studentDesks, goodCount: studentDesks, damagedCount: 0, notes: '' },
+      { id: `INV-${Date.now()}-2`, name: 'តុគ្រូ', unit: 'គ្រឿង', quantity: 1, goodCount: 1, damagedCount: 0, notes: '' },
+      { id: `INV-${Date.now()}-3`, name: 'កៅអីគ្រូ', unit: 'គ្រឿង', quantity: 1, goodCount: 1, damagedCount: 0, notes: '' },
+      { id: `INV-${Date.now()}-4`, name: 'ក្ដារខៀន', unit: 'ផ្ទាំង', quantity: 1, goodCount: 1, damagedCount: 0, notes: '' },
+      { id: `INV-${Date.now()}-5`, name: 'ទូដាក់ឯកសារ', unit: 'គ្រឿង', quantity: 1, goodCount: 1, damagedCount: 0, notes: '' },
+      { id: `INV-${Date.now()}-6`, name: 'កង្ហារពិតាន / ជញ្ជាំង', unit: 'គ្រឿង', quantity: 4, goodCount: 4, damagedCount: 0, notes: '' },
+      { id: `INV-${Date.now()}-7`, name: 'អំពូលភ្លើង', unit: 'គ្រឿង', quantity: 6, goodCount: 6, damagedCount: 0, notes: '' },
+      { id: `INV-${Date.now()}-8`, name: 'ធុងសំរាម និងប្រដាប់បោស', unit: 'ឈុត', quantity: 2, goodCount: 2, damagedCount: 0, notes: '' },
+    ];
+    saveInventoryItems([...inventoryItems, ...defaultItems]);
+  };
+
+  const [trackSheetMonth, setTrackSheetMonth] = useState<string>(allAttendanceMonths[0] || 'វិច្ឆិកា');
+  useEffect(() => {
+    if (allAttendanceMonths.length > 0 && !allAttendanceMonths.includes(trackSheetMonth)) {
+      setTrackSheetMonth(allAttendanceMonths[0]);
+    }
+  }, [allAttendanceMonths, trackSheetMonth]);
 
   // SCORES RECORDING SAVE (Monthly)
   const handleSaveScoresMatrix = () => {
@@ -563,11 +722,12 @@ export default function ClassroomDetails({
   const handleSaveSemesterScoresMatrix = () => {
     let updatedScores = [...studentScores];
 
+    const semSubs = config.semesterSubjects || config.subjects;
     classStudents.forEach(s => {
       const localMap = editingSemesterScoresLocal[s.id] || {};
       const scoreObj: { [id: string]: number } = {};
       
-      config.subjects.forEach(sub => {
+      semSubs.forEach(sub => {
         if (sub.isActive && localMap[sub.id] !== undefined && localMap[sub.id] !== '') {
           const parsed = parseFloat(localMap[sub.id]);
           if (!isNaN(parsed)) {
@@ -600,14 +760,44 @@ export default function ClassroomDetails({
 
   // MATH CALCULATOR ENGINE FOR ANALYSIS
   const activeConfigMonths = config.activeMonthsForAverage;
-  const activeConfigSubjects = useMemo(() => config.subjects.filter(s => s.isActive), [config]);
-  const totalCoefficients = useMemo(() => {
-    const sum = activeConfigSubjects.reduce((acc, s) => {
+  const activeMonthlySubjects = useMemo(() => config.subjects.filter(s => s.isActive), [config]);
+  const monthlyTotalCoefficients = useMemo(() => {
+    const sum = activeMonthlySubjects.reduce((acc, s) => {
       const coeff = s.maxScore ? s.maxScore / 50 : s.coefficient;
       return acc + coeff;
     }, 0);
     return parseFloat(sum.toFixed(2));
-  }, [activeConfigSubjects]);
+  }, [activeMonthlySubjects]);
+
+  const activeSemesterSubjects = useMemo(
+    () => (config.semesterSubjects || config.subjects).filter(s => s.isActive),
+    [config]
+  );
+  const semesterTotalCoefficients = useMemo(() => {
+    const sum = activeSemesterSubjects.reduce((acc, s) => {
+      const coeff = s.maxScore ? s.maxScore / 50 : s.coefficient;
+      return acc + coeff;
+    }, 0);
+    return parseFloat(sum.toFixed(2));
+  }, [activeSemesterSubjects]);
+
+  const activeAnnualSubjects = useMemo(() => {
+    const seenIds = new Set<string>();
+    const combined: SubjectConfig[] = [];
+    [...activeSemesterSubjects, ...activeMonthlySubjects].forEach(sub => {
+      if (!seenIds.has(sub.id)) {
+        seenIds.add(sub.id);
+        combined.push(sub);
+      }
+    });
+    return combined;
+  }, [activeSemesterSubjects, activeMonthlySubjects]);
+
+  const activeResultsSubjects = useMemo(() => {
+    if (resultsPeriodType === 'monthly') return activeMonthlySubjects;
+    if (resultsPeriodType === 'sem1' || resultsPeriodType === 'sem2') return activeSemesterSubjects;
+    return activeAnnualSubjects;
+  }, [resultsPeriodType, activeMonthlySubjects, activeSemesterSubjects, activeAnnualSubjects]);
 
   // Grading scale helper synced with GradingSettings
   const getGradeFromAverage = (avg: number): string => {
@@ -641,12 +831,12 @@ export default function ClassroomDetails({
 
   // Live Monthly Rankings from current editingScoresLocal
   const monthlyLiveSummary = useMemo(() => {
-    const denom = totalCoefficients || 1;
+    const denom = monthlyTotalCoefficients || 1;
     const rows = classStudents.map(s => {
       const localMap = editingScoresLocal[s.id] || {};
       let total = 0;
       let hasAny = false;
-      activeConfigSubjects.forEach(sub => {
+      activeMonthlySubjects.forEach(sub => {
         const raw = localMap[sub.id];
         if (raw !== undefined && raw !== '') {
           const val = parseFloat(raw);
@@ -687,11 +877,11 @@ export default function ClassroomDetails({
       };
     });
     return summaryMap;
-  }, [classStudents, editingScoresLocal, activeConfigSubjects, totalCoefficients]);
+  }, [classStudents, editingScoresLocal, activeMonthlySubjects, monthlyTotalCoefficients]);
 
   // Helper to compute monthly average for a student across a list of months
   const getStudentMonthsAverage = (studentId: string, monthsList: string[]): { avg: number; count: number } => {
-    const denom = totalCoefficients || 1;
+    const denom = monthlyTotalCoefficients || 1;
     let sumMonthlyAvgs = 0;
     let count = 0;
     monthsList.forEach(mon => {
@@ -699,7 +889,7 @@ export default function ClassroomDetails({
       if (!rec) return;
       let monthTotal = 0;
       let hasAny = false;
-      activeConfigSubjects.forEach(sub => {
+      activeMonthlySubjects.forEach(sub => {
         const val = rec.scores[sub.id];
         if (val !== undefined) {
           monthTotal += val;
@@ -719,12 +909,12 @@ export default function ClassroomDetails({
 
   // Helper to compute semester exam average from stored studentScores
   const getStudentSemesterExamAvg = (studentId: string, sem: 'ឆមាសទី១' | 'ឆមាសទី២'): { total: number; examAvg: number; hasExam: boolean } => {
-    const denom = totalCoefficients || 1;
+    const denom = semesterTotalCoefficients || 1;
     const rec = studentScores.find(sc => sc.studentId === studentId && sc.month === sem);
     if (!rec) return { total: 0, examAvg: 0, hasExam: false };
     let total = 0;
     let hasExam = false;
-    activeConfigSubjects.forEach(sub => {
+    activeSemesterSubjects.forEach(sub => {
       const val = rec.scores[sub.id];
       if (val !== undefined) {
         total += val;
@@ -740,13 +930,13 @@ export default function ClassroomDetails({
 
   // Live Semester Summary from editingSemesterScoresLocal + monthly averages in that semester
   const semesterLiveSummary = useMemo(() => {
-    const denom = totalCoefficients || 1;
+    const denom = semesterTotalCoefficients || 1;
     const semMonths = selectedSemester === 'ឆមាសទី១' ? config.semester1Months : config.semester2Months;
     const rows = classStudents.map(s => {
       const localMap = editingSemesterScoresLocal[s.id] || {};
       let examTotal = 0;
       let hasExam = false;
-      activeConfigSubjects.forEach(sub => {
+      activeSemesterSubjects.forEach(sub => {
         const raw = localMap[sub.id];
         if (raw !== undefined && raw !== '') {
           const val = parseFloat(raw);
@@ -803,7 +993,7 @@ export default function ClassroomDetails({
       };
     });
     return summaryMap;
-  }, [classStudents, editingSemesterScoresLocal, activeConfigSubjects, totalCoefficients, selectedSemester, config, studentScores]);
+  }, [classStudents, editingSemesterScoresLocal, activeMonthlySubjects, monthlyTotalCoefficients, activeSemesterSubjects, semesterTotalCoefficients, selectedSemester, config, studentScores]);
 
   // Annual Average Report per MoEYS directive: (Sem 1 Avg + Sem 2 Avg) / 2
   const annualReport = useMemo(() => {
@@ -858,7 +1048,7 @@ export default function ClassroomDetails({
         rank: rankIdx >= 0 ? rankIdx + 1 : null,
       };
     });
-  }, [classStudents, studentScores, config, activeConfigSubjects, totalCoefficients]);
+  }, [classStudents, studentScores, config, activeMonthlySubjects, monthlyTotalCoefficients, activeSemesterSubjects, semesterTotalCoefficients]);
 
   // Attendance counter helper per period
   const getStudentAttendanceCounts = (studentId: string, period: 'monthly' | 'sem1' | 'sem2' | 'annual', monthName: string) => {
@@ -885,7 +1075,7 @@ export default function ClassroomDetails({
   }, [resultsPeriodType, resultsMonth]);
 
   const resultsPeriodReport = useMemo(() => {
-    const denom = totalCoefficients || 1;
+    const monthlyDenom = monthlyTotalCoefficients || 1;
     const rows = classStudents.map(student => {
       const subjectScores: { [subjId: string]: number | null } = {};
       let totalPoints = 0;
@@ -894,7 +1084,7 @@ export default function ClassroomDetails({
 
       if (resultsPeriodType === 'monthly') {
         const rec = studentScores.find(sc => sc.studentId === student.id && sc.month === resultsMonth);
-        activeConfigSubjects.forEach(sub => {
+        activeMonthlySubjects.forEach(sub => {
           const val = rec?.scores[sub.id];
           if (val !== undefined) {
             subjectScores[sub.id] = val;
@@ -904,7 +1094,7 @@ export default function ClassroomDetails({
             subjectScores[sub.id] = null;
           }
         });
-        average = hasData ? parseFloat((totalPoints / denom).toFixed(2)) : 0;
+        average = hasData ? parseFloat((totalPoints / monthlyDenom).toFixed(2)) : 0;
       } else if (resultsPeriodType === 'sem1' || resultsPeriodType === 'sem2') {
         const semLabel = resultsPeriodType === 'sem1' ? 'ឆមាសទី១' : 'ឆមាសទី២';
         const semMonths = resultsPeriodType === 'sem1' ? config.semester1Months : config.semester2Months;
@@ -912,7 +1102,7 @@ export default function ClassroomDetails({
         const monthlyRes = getStudentMonthsAverage(student.id, semMonths);
         const examRec = studentScores.find(sc => sc.studentId === student.id && sc.month === semLabel);
 
-        activeConfigSubjects.forEach(sub => {
+        activeSemesterSubjects.forEach(sub => {
           const examVal = examRes.hasExam ? examRec?.scores[sub.id] : undefined;
           if (examVal !== undefined) {
             subjectScores[sub.id] = examVal;
@@ -946,7 +1136,7 @@ export default function ClassroomDetails({
         // annual
         const annItem = annualReport.find(a => a.student.id === student.id);
         const allPeriods = [...config.semester1Months, 'ឆមាសទី១', ...config.semester2Months, 'ឆមាសទី២'];
-        activeConfigSubjects.forEach(sub => {
+        activeAnnualSubjects.forEach(sub => {
           let sSum = 0;
           let sCnt = 0;
           allPeriods.forEach(p => {
@@ -992,7 +1182,7 @@ export default function ClassroomDetails({
       if (b.rank !== null) return 1;
       return (Number(a.student.rollNumber) || 999) - (Number(b.student.rollNumber) || 999);
     });
-  }, [classStudents, studentScores, studentAttendance, resultsPeriodType, resultsMonth, activeConfigSubjects, totalCoefficients, config, annualReport]);
+  }, [classStudents, studentScores, studentAttendance, resultsPeriodType, resultsMonth, activeMonthlySubjects, monthlyTotalCoefficients, activeSemesterSubjects, activeAnnualSubjects, config, annualReport]);
 
   // Honor roll students (top 5 or average >= 38)
   const honorRollStudents = useMemo(() => {
@@ -1014,7 +1204,7 @@ export default function ClassroomDetails({
       return 'F';
     };
 
-    return activeConfigSubjects.map(sub => {
+    return activeResultsSubjects.map(sub => {
       const mx = sub.maxScore || (sub.coefficient * 50) || 50;
       let totalCount = 0;
       let femaleCount = 0;
@@ -1060,7 +1250,7 @@ export default function ClassroomDetails({
         meanScore: totalCount > 0 ? parseFloat((scoreSum / totalCount).toFixed(2)) : 0,
       };
     });
-  }, [activeConfigSubjects, resultsPeriodReport]);
+  }, [activeResultsSubjects, resultsPeriodReport]);
 
   // STUDENT ATTENDANCE LOCAL CONTROLLER
   const sem1AttendanceMonths = useMemo(() => config.semester1AttendanceMonths || config.semester1Months, [config]);
@@ -1535,102 +1725,834 @@ export default function ClassroomDetails({
         </div>
       )}
 
-      {/* 3. HOME TEACHER CHORES TAB - កិច្ចការគ្រូបន្ទុកថ្នាក់ */}
+      {/* 3. HOME TEACHER DUTIES - ភារកិច្ចគ្រូបន្ទុកថ្នាក់ */}
       {activeTab === 'tasks' && (
-        <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm space-y-6 animate-fade-in">
-          <div className="space-y-1 border-b border-slate-100 pb-3">
-            <h2 className="font-bold text-slate-800 text-lg">៣-ក. កិច្ចការ ឬខ្លឹមសារការងារគ្រូបន្ទុកថ្នាក់ ({toArabicClassnameWithPrefix(classroom.name)})</h2>
-            <p className="text-slate-500 text-xs text-right-aligned">កំណត់ និងតាមដានរដ្ឋបាលការងាររបស់ថ្នាក់ ដើម្បីការបញ្ជាក់លទ្ធផលត្រឹមត្រូវ</p>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Create task form panel */}
-            <form onSubmit={handleAddTask} className="p-5 rounded-2xl border border-slate-100 bg-slate-50/50 space-y-4 h-fit">
-              <h3 className="font-bold text-slate-700 text-xs uppercase tracking-wider">បង្កើតកិច្ចការថ្មី</h3>
-              
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-slate-500 block">ខ្លឹមសារការងារ/ឈ្មោះភារកិច្ច</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="ឧ. បំពេញកម្រងព័ត៌មានវត្តមាន"
-                  value={newTaskTitle}
-                  onChange={e => setNewTaskTitle(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-250 rounded-xl text-xs outline-none focus:border-teal-500"
-                />
+        <div className="space-y-5 animate-fade-in">
+          {/* 3.1 វេនសម្អាត (Cleaning Duty Roster) */}
+          {tasksSubTab === 'cleaning' && (
+            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 print:border-none print:shadow-none print:p-0">
+              {/* Top Toolbar (Screen Only) */}
+              <div className="print:hidden flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                <div className="space-y-1">
+                  <h2 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-teal-600 shrink-0" />
+                    <span>តារាងវេនសម្អាតប្រចាំសប្ដាហ៍ ({toArabicClassnameWithPrefix(classroom.name)})</span>
+                  </h2>
+                  <p className="text-slate-500 text-xs">
+                    ចាត់តាំងក្រុមសិស្ស ប្រធានក្រុម និងភារកិច្ចសម្អាតពីថ្ងៃចន្ទ ដល់ថ្ងៃសៅរ៍
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleAutoAssignCleaningRoster}
+                    disabled={classStudents.length === 0}
+                    className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    បែងចែកសិស្សស្វ័យប្រវត្តិ
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs transition-colors"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    បោះពុម្ពតារាងវេន
+                  </button>
+                </div>
               </div>
 
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-bold text-slate-500 block">កាលបរិច្ឆេទកំណត់បញ្ចប់</label>
-                <input
-                  type="date"
-                  required
-                  value={newTaskDeadline}
-                  onChange={e => setNewTaskDeadline(e.target.value)}
-                  className="w-full px-3 py-2 bg-white border border-slate-250 rounded-xl text-xs outline-none"
-                />
+              {/* Official MoEYS Print Header */}
+              <div className="hidden print:block space-y-2 mb-4">
+                <div className="text-center space-y-0.5">
+                  <p className="text-xs font-extrabold text-slate-900">ព្រះរាជាណាចក្រកម្ពុជា</p>
+                  <p className="text-[11px] font-bold text-slate-700">ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                </div>
+                <div className="flex items-end justify-between text-xs font-bold text-slate-700">
+                  <div>
+                    <p>មន្ទីរអប់រំ យុវជន និងកីឡា {schoolInfo.province}</p>
+                    <p>{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+                  </div>
+                  <div className="text-right">
+                    <p>ឆ្នាំសិក្សា៖ {config.academicYear}</p>
+                    <p>{toArabicClassnameWithPrefix(classroom.name)}</p>
+                  </div>
+                </div>
+                <h3 className="text-center text-base font-extrabold text-slate-900 pt-2 border-t border-slate-300">
+                  តារាងបែងចែកវេនសម្អាតប្រចាំសប្ដាហ៍
+                </h3>
               </div>
 
-              <button
-                type="submit"
-                className="w-full py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                បន្ថែមការចាត់ចែង
-              </button>
-            </form>
-
-            {/* List panel */}
-            <div className="lg:col-span-2 space-y-3">
-              <h3 className="font-bold text-slate-700 text-xs uppercase tracking-wider">បញ្ជីកិច្ចការកំពុងអនុវត្ត</h3>
-              {classTasks.length === 0 ? (
-                <div className="p-8 border border-dashed border-slate-200 rounded-2xl text-center text-slate-400 text-xs">
-                  មិនទាន់មានការបន្ថែមការងារសម្រាប់គ្រូបន្ទុកថ្នាក់នេះនៅឡើយទេ។
+              {classStudents.length === 0 ? (
+                <div className="p-10 border border-dashed border-slate-200 rounded-2xl text-center text-slate-400 text-xs font-semibold">
+                  សូមបញ្ចូលបញ្ជីឈ្មោះសិស្សក្នុងថ្នាក់ជាមុនសិន ដើម្បីចាត់តាំងវេនសម្អាត!
                 </div>
               ) : (
-                <div className="space-y-2">
-                  {classTasks.map(task => (
-                    <div 
-                      key={task.id}
-                      className={`p-4 rounded-xl border flex items-center justify-between gap-4 transition-colors ${
-                        task.isCompleted
-                          ? 'bg-slate-50 border-slate-100 text-slate-400'
-                          : 'bg-white border-slate-150 hover:border-slate-200 text-slate-800'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleTask(task.id)}
-                          className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center cursor-pointer transition-all ${
-                            task.isCompleted
-                              ? 'bg-emerald-600 border-emerald-600 text-white'
-                              : 'bg-white border-slate-300 hover:border-teal-500'
-                          }`}
-                        >
-                          {task.isCompleted && '✓'}
-                        </button>
-                        <div>
-                          <p className={`text-xs font-bold ${task.isCompleted ? 'line-through text-slate-400' : 'text-slate-800'}`}>
-                            {task.title}
-                          </p>
-                          <span className="text-[10px] text-slate-400 font-semibold">កំណត់៖ {task.deadline}</span>
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => handleDeleteTask(task.id)}
-                        className="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded transition-colors cursor-pointer"
-                        title="លុបកិច្ចការ"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
+                <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-emerald-700 text-white font-bold print:bg-slate-100 print:text-slate-900">
+                        <th className="px-3 py-3 text-center w-24 border-r border-emerald-600 print:border-slate-300">ថ្ងៃ</th>
+                        <th className="px-3 py-3 text-center w-28 border-r border-emerald-600 print:border-slate-300">ឈ្មោះក្រុម</th>
+                        <th className="px-4 py-3 min-w-[260px] border-r border-emerald-600 print:border-slate-300">សមាជិកក្រុម (ផ្កាយ = ប្រធានក្រុម)</th>
+                        <th className="px-4 py-3 min-w-[220px]">ភារកិច្ចត្រូវអនុវត្ត</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-300">
+                      {cleaningRoster.map((dayItem, dayIdx) => {
+                        const availableToAdd = classStudents.filter(
+                          s => !dayItem.studentIds.includes(s.id)
+                        );
+                        return (
+                          <tr key={dayItem.day} className="hover:bg-slate-50/60 align-top">
+                            <td className="px-3 py-3 text-center font-extrabold text-teal-800 bg-teal-50/40 border-r border-slate-100 print:bg-transparent print:text-slate-900 print:border-slate-300 whitespace-nowrap">
+                              ថ្ងៃ{dayItem.day}
+                            </td>
+                            <td className="px-2.5 py-2.5 border-r border-slate-100 print:border-slate-300">
+                              <input
+                                type="text"
+                                value={dayItem.groupName}
+                                onChange={e => handleUpdateCleaningField(dayIdx, 'groupName', e.target.value)}
+                                className="w-full px-2 py-1.5 text-center font-bold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:bg-white focus:border-teal-500 print:border-none print:bg-transparent print:p-0"
+                              />
+                            </td>
+                            <td className="px-3 py-2.5 border-r border-slate-100 print:border-slate-300 space-y-2">
+                              <div className="flex flex-wrap gap-1.5">
+                                {dayItem.studentIds.length === 0 ? (
+                                  <span className="text-[11px] text-slate-400 italic">មិនទាន់មានសមាជិក</span>
+                                ) : (
+                                  dayItem.studentIds.map(sid => {
+                                    const st = classStudents.find(s => s.id === sid);
+                                    if (!st) return null;
+                                    const isLeader = dayItem.leaderId === sid;
+                                    return (
+                                      <span
+                                        key={sid}
+                                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border ${
+                                          isLeader
+                                            ? 'bg-amber-50 border-amber-300 text-amber-800 print:border-slate-400'
+                                            : 'bg-slate-50 border-slate-200 text-slate-700 print:bg-white print:border-slate-300'
+                                        }`}
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => handleToggleCleaningLeader(dayIdx, sid)}
+                                          className="print:hidden cursor-pointer text-amber-500 hover:scale-110 transition-transform"
+                                          title={isLeader ? 'ប្រធានក្រុម' : 'កំណត់ជាប្រធានក្រុម'}
+                                        >
+                                          <Star className={`w-3 h-3 ${isLeader ? 'fill-amber-400 text-amber-500' : 'text-slate-300'}`} />
+                                        </button>
+                                        <span>
+                                          {st.nameKhmer}
+                                          {isLeader && <span className="hidden print:inline text-[10px] font-extrabold"> (ប្រធាន)</span>}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveCleaningStudent(dayIdx, sid)}
+                                          className="print:hidden ml-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                          title="ដកចេញ"
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
+                                      </span>
+                                    );
+                                  })
+                                )}
+                              </div>
+                              {availableToAdd.length > 0 && (
+                                <select
+                                  value=""
+                                  onChange={e => handleAddCleaningStudent(dayIdx, e.target.value)}
+                                  className="print:hidden px-2.5 py-1 bg-white border border-dashed border-teal-300 rounded-lg text-[11px] font-semibold text-teal-700 outline-none cursor-pointer hover:border-teal-500"
+                                >
+                                  <option value="">+ បន្ថែមសិស្សចូលក្រុម...</option>
+                                  {availableToAdd.map(st => (
+                                    <option key={st.id} value={st.id}>
+                                      {st.rollNumber ? `${st.rollNumber}. ` : ''}{st.nameKhmer} ({st.gender})
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <textarea
+                                rows={2}
+                                value={dayItem.tasks || ''}
+                                onChange={e => handleUpdateCleaningField(dayIdx, 'tasks', e.target.value)}
+                                placeholder="កំណត់ភារកិច្ចសម្អាត..."
+                                className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 outline-none focus:bg-white focus:border-teal-500 resize-none print:border-none print:bg-transparent print:p-0"
+                              />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               )}
+
+              {/* Print Signature Block */}
+              <div className="hidden print:flex justify-between items-start pt-6 text-xs text-slate-700 px-6">
+                <div className="text-center space-y-10">
+                  <p className="font-bold">បានឃើញ និងឯកភាព<br />នាយកសាលា</p>
+                  <p className="font-extrabold text-slate-900">{schoolInfo.directorName || '........................'}</p>
+                </div>
+                <div className="text-center space-y-10">
+                  <p className="font-bold">គ្រូបន្ទុកថ្នាក់</p>
+                  <p className="font-extrabold text-slate-900">{selectedTeacher?.name || config.homeTeacherName || '........................'}</p>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* 3.2 ស្លាកឈ្មោះបិទតុ (Printable Student Desk Labels) */}
+          {tasksSubTab === 'desk_labels' && (() => {
+            const labelStudents = classStudents.filter(s =>
+              !deskLabelSearch.trim() ||
+              s.nameKhmer.includes(deskLabelSearch.trim()) ||
+              s.nameLatin.toLowerCase().includes(deskLabelSearch.trim().toLowerCase()) ||
+              (s.studentIdCard || '').toLowerCase().includes(deskLabelSearch.trim().toLowerCase())
+            );
+            return (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 print:border-none print:shadow-none print:p-0">
+                {/* Toolbar (Hidden on Print) */}
+                <div className="print:hidden flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div className="space-y-1">
+                    <h2 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                      <Tag className="w-5 h-5 text-teal-600 shrink-0" />
+                      <span>ស្លាកឈ្មោះបិទតុសិស្ស ({toArabicClassnameWithPrefix(classroom.name)})</span>
+                    </h2>
+                    <p className="text-slate-500 text-xs">
+                      បោះពុម្ព និងកាត់តាមបន្ទាត់ដាច់ៗ ដើម្បីបិទលើតុសិស្សម្នាក់ៗ ({labelStudents.length} សន្លឹក)
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={deskLabelSearch}
+                        onChange={e => setDeskLabelSearch(e.target.value)}
+                        placeholder="ស្វែងរកសិស្ស..."
+                        className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-teal-500 w-40"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                      {([2, 3] as const).map(col => (
+                        <button
+                          key={col}
+                          type="button"
+                          onClick={() => setDeskLabelCols(col)}
+                          className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                            deskLabelCols === col ? 'bg-teal-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {col} ជួរឈរ
+                        </button>
+                      ))}
+                    </div>
+
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={deskLabelShowId}
+                        onChange={e => setDeskLabelShowId(e.target.checked)}
+                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                      />
+                      <span>បង្ហាញអត្តលេខ</span>
+                    </label>
+
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={deskLabelShowPhoto}
+                        onChange={e => setDeskLabelShowPhoto(e.target.checked)}
+                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                      />
+                      <span>បង្ហាញរូបថត</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      disabled={labelStudents.length === 0}
+                      className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-40 whitespace-nowrap shadow-xs transition-colors"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      បោះពុម្ពស្លាកឈ្មោះ
+                    </button>
+                  </div>
+                </div>
+
+                {labelStudents.length === 0 ? (
+                  <div className="p-10 border border-dashed border-slate-200 rounded-2xl text-center text-slate-400 text-xs font-semibold">
+                    មិនមានទិន្នន័យសិស្សសម្រាប់បង្កើតស្លាកឈ្មោះបិទតុទេ!
+                  </div>
+                ) : (
+                  <div
+                    className={`grid gap-3.5 ${
+                      deskLabelCols === 2
+                        ? 'grid-cols-1 sm:grid-cols-2'
+                        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 print:grid-cols-3'
+                    }`}
+                  >
+                    {labelStudents.map((s, idx) => {
+                      const isFemale = s.gender === 'ស្រី';
+                      return (
+                        <div
+                          key={s.id}
+                          className="border-2 border-dashed border-teal-500/70 rounded-xl p-3 bg-white flex flex-col justify-between gap-2 print:break-inside-avoid print:border-slate-500"
+                        >
+                          {/* Mini Top Bar */}
+                          <div className="flex items-center justify-between gap-2 border-b border-teal-100 pb-1.5 text-[10px] font-bold text-teal-800 print:border-slate-300">
+                            <span className="truncate">{schoolInfo.schoolName}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 shrink-0 print:border-slate-400">
+                              {toArabicClassnameWithPrefix(classroom.name)}
+                            </span>
+                          </div>
+
+                          {/* Main Label Body */}
+                          <div className="flex items-center gap-3 py-1">
+                            {deskLabelShowPhoto && (
+                              <div className="w-12 h-14 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0 flex items-center justify-center">
+                                {s.photoUrl ? (
+                                  <img src={s.photoUrl} alt={s.nameKhmer} className="w-full h-full object-cover" />
+                                ) : (
+                                  <Users className="w-5 h-5 text-slate-300" />
+                                )}
+                              </div>
+                            )}
+                            <div className="flex-1 min-w-0 text-center">
+                              <p className="text-[10px] font-semibold text-slate-400">
+                                ល.រ {s.rollNumber || idx + 1} · {s.gender}
+                              </p>
+                              <p className="text-base font-extrabold text-slate-900 truncate mt-0.5">
+                                {s.nameKhmer}
+                              </p>
+                              <p className={`text-xs font-bold uppercase tracking-wide truncate ${isFemale ? 'text-rose-600' : 'text-blue-700'}`}>
+                                {s.nameLatin || '-'}
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Bottom Strip */}
+                          <div className="flex items-center justify-between text-[10px] text-slate-500 border-t border-slate-100 pt-1 print:border-slate-200">
+                            <span>ឆ្នាំសិក្សា {config.academicYear}</span>
+                            {deskLabelShowId && (
+                              <span className="font-mono font-bold text-slate-700">
+                                ID: {s.studentIdCard || '-'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* 3.3 បញ្ជីសារពើភ័ណ្ឌ (Classroom Inventory Register) */}
+          {tasksSubTab === 'inventory' && (() => {
+            const totalQty = inventoryItems.reduce((acc, it) => acc + (Number(it.quantity) || 0), 0);
+            const totalGood = inventoryItems.reduce((acc, it) => acc + (Number(it.goodCount) || 0), 0);
+            const totalDamaged = inventoryItems.reduce((acc, it) => acc + (Number(it.damagedCount) || 0), 0);
+
+            return (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 print:border-none print:shadow-none print:p-0">
+                {/* Header Toolbar */}
+                <div className="print:hidden flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div className="space-y-1">
+                    <h2 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                      <Package className="w-5 h-5 text-teal-600 shrink-0" />
+                      <span>បញ្ជីសារពើភ័ណ្ឌសម្ភារៈក្នុងថ្នាក់ ({toArabicClassnameWithPrefix(classroom.name)})</span>
+                    </h2>
+                    <p className="text-slate-500 text-xs">
+                      កត់ត្រា និងតាមដានស្ថានភាពតុ កៅអី និងបរិក្ខារបង្រៀនប្រចាំបន្ទប់រៀន
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleSeedDefaultInventory}
+                      className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      បញ្ចូលបញ្ជីសម្ភារៈគំរូ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs transition-colors"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      បោះពុម្ពបញ្ជីសារពើភ័ណ្ឌ
+                    </button>
+                  </div>
+                </div>
+
+                {/* Official Print Header */}
+                <div className="hidden print:block space-y-2 mb-4">
+                  <div className="text-center space-y-0.5">
+                    <p className="text-xs font-extrabold text-slate-900">ព្រះរាជាណាចក្រកម្ពុជា</p>
+                    <p className="text-[11px] font-bold text-slate-700">ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                  </div>
+                  <div className="flex items-end justify-between text-xs font-bold text-slate-700">
+                    <div>
+                      <p>មន្ទីរអប់រំ យុវជន និងកីឡា {schoolInfo.province}</p>
+                      <p>{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+                    </div>
+                    <div className="text-right">
+                      <p>ឆ្នាំសិក្សា៖ {config.academicYear}</p>
+                      <p>{toArabicClassnameWithPrefix(classroom.name)}</p>
+                    </div>
+                  </div>
+                  <h3 className="text-center text-base font-extrabold text-slate-900 pt-2 border-t border-slate-300">
+                    បញ្ជីសារពើភ័ណ្ឌសម្ភារៈប្រចាំបន្ទប់រៀន
+                  </h3>
+                </div>
+
+                {/* Add New Inventory Item Form */}
+                <form
+                  onSubmit={handleAddInventoryItem}
+                  className="print:hidden p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
+                >
+                  <div className="lg:col-span-3 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-600 block">ឈ្មោះសម្ភារៈ *</label>
+                    <input
+                      type="text"
+                      required
+                      value={newInvName}
+                      onChange={e => setNewInvName(e.target.value)}
+                      placeholder="ឧ. តុ-កៅអីសិស្ស"
+                      className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-teal-500"
+                    />
+                  </div>
+                  <div className="lg:col-span-2 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-600 block">ឯកតា</label>
+                    <input
+                      type="text"
+                      value={newInvUnit}
+                      onChange={e => setNewInvUnit(e.target.value)}
+                      placeholder="ឈុត / គ្រឿង"
+                      className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-teal-500"
+                    />
+                  </div>
+                  <div className="lg:col-span-1 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-600 block">សរុប</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newInvQty}
+                      onChange={e => {
+                        const v = Math.max(0, Number(e.target.value) || 0);
+                        setNewInvQty(v);
+                        setNewInvGood(Math.max(0, v - newInvDamaged));
+                      }}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-center font-mono outline-none focus:border-teal-500"
+                    />
+                  </div>
+                  <div className="lg:col-span-1 space-y-1">
+                    <label className="text-[11px] font-bold text-emerald-700 block">ល្អ</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newInvGood}
+                      onChange={e => setNewInvGood(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-center font-mono outline-none focus:border-teal-500"
+                    />
+                  </div>
+                  <div className="lg:col-span-1 space-y-1">
+                    <label className="text-[11px] font-bold text-rose-600 block">ខូច</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={newInvDamaged}
+                      onChange={e => setNewInvDamaged(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-center font-mono outline-none focus:border-teal-500"
+                    />
+                  </div>
+                  <div className="lg:col-span-2 space-y-1">
+                    <label className="text-[11px] font-bold text-slate-600 block">កំណត់ចំណាំ</label>
+                    <input
+                      type="text"
+                      value={newInvNotes}
+                      onChange={e => setNewInvNotes(e.target.value)}
+                      placeholder="ផ្សេងៗ..."
+                      className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-teal-500"
+                    />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <button
+                      type="submit"
+                      className="w-full py-1.5 px-3 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      បន្ថែមសម្ភារៈ
+                    </button>
+                  </div>
+                </form>
+
+                {/* Inventory Table */}
+                {inventoryItems.length === 0 ? (
+                  <div className="p-10 border border-dashed border-slate-200 rounded-2xl text-center text-slate-400 text-xs font-semibold">
+                    មិនទាន់មានទិន្នន័យសម្ភារៈក្នុងបន្ទប់រៀននៅឡើយទេ។ សូមបន្ថែមថ្មី ឬចុច «បញ្ចូលបញ្ជីសម្ភារៈគំរូ»។
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-emerald-700 text-white font-bold print:bg-slate-100 print:text-slate-900">
+                          <th className="px-3 py-3 text-center w-12 border-r border-emerald-600 print:border-slate-300">ល.រ</th>
+                          <th className="px-4 py-3 min-w-[180px] border-r border-emerald-600 print:border-slate-300">ឈ្មោះសម្ភារៈ</th>
+                          <th className="px-3 py-3 text-center w-24 border-r border-emerald-600 print:border-slate-300">ឯកតា</th>
+                          <th className="px-3 py-3 text-center w-24 border-r border-emerald-600 print:border-slate-300">ចំនួនសរុប</th>
+                          <th className="px-3 py-3 text-center w-24 border-r border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ប្រើការបាន (ល្អ)</th>
+                          <th className="px-3 py-3 text-center w-24 border-r border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ខូចខាត</th>
+                          <th className="px-4 py-3 min-w-[160px] border-r border-emerald-600 print:border-slate-300 print:border-r-0">កំណត់ចំណាំ</th>
+                          <th className="print:hidden px-3 py-3 text-center w-16">លុប</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 print:divide-slate-300">
+                        {inventoryItems.map((item, idx) => (
+                          <tr key={item.id} className="hover:bg-slate-50/70">
+                            <td className="px-3 py-2.5 text-center font-mono text-slate-500 border-r border-slate-100 print:border-slate-300">
+                              {idx + 1}
+                            </td>
+                            <td className="px-3 py-2 border-r border-slate-100 print:border-slate-300 font-bold text-slate-800">
+                              <input
+                                type="text"
+                                value={item.name}
+                                onChange={e => handleUpdateInventoryItem(item.id, 'name', e.target.value)}
+                                className="w-full px-2 py-1 bg-transparent hover:bg-slate-50 focus:bg-white rounded border border-transparent focus:border-teal-400 outline-none print:p-0"
+                              />
+                            </td>
+                            <td className="px-2 py-2 text-center border-r border-slate-100 print:border-slate-300">
+                              <input
+                                type="text"
+                                value={item.unit}
+                                onChange={e => handleUpdateInventoryItem(item.id, 'unit', e.target.value)}
+                                className="w-full px-2 py-1 text-center bg-transparent hover:bg-slate-50 focus:bg-white rounded border border-transparent focus:border-teal-400 outline-none print:p-0"
+                              />
+                            </td>
+                            <td className="px-2 py-2 text-center font-mono border-r border-slate-100 print:border-slate-300">
+                              <input
+                                type="number"
+                                min={0}
+                                value={item.quantity}
+                                onChange={e => handleUpdateInventoryItem(item.id, 'quantity', Math.max(0, Number(e.target.value) || 0))}
+                                className="w-16 px-1.5 py-1 text-center font-bold text-slate-800 bg-transparent hover:bg-slate-50 focus:bg-white rounded border border-transparent focus:border-teal-400 outline-none print:p-0"
+                              />
+                            </td>
+                            <td className="px-2 py-2 text-center font-mono border-r border-slate-100 print:border-slate-300">
+                              <input
+                                type="number"
+                                min={0}
+                                value={item.goodCount}
+                                onChange={e => handleUpdateInventoryItem(item.id, 'goodCount', Math.max(0, Number(e.target.value) || 0))}
+                                className="w-16 px-1.5 py-1 text-center font-bold text-emerald-700 bg-transparent hover:bg-slate-50 focus:bg-white rounded border border-transparent focus:border-teal-400 outline-none print:p-0"
+                              />
+                            </td>
+                            <td className="px-2 py-2 text-center font-mono border-r border-slate-100 print:border-slate-300">
+                              <input
+                                type="number"
+                                min={0}
+                                value={item.damagedCount}
+                                onChange={e => handleUpdateInventoryItem(item.id, 'damagedCount', Math.max(0, Number(e.target.value) || 0))}
+                                className="w-16 px-1.5 py-1 text-center font-bold text-rose-600 bg-transparent hover:bg-slate-50 focus:bg-white rounded border border-transparent focus:border-teal-400 outline-none print:p-0"
+                              />
+                            </td>
+                            <td className="px-3 py-2 border-r border-slate-100 print:border-slate-300 print:border-r-0">
+                              <input
+                                type="text"
+                                value={item.notes || ''}
+                                onChange={e => handleUpdateInventoryItem(item.id, 'notes', e.target.value)}
+                                placeholder="-"
+                                className="w-full px-2 py-1 bg-transparent hover:bg-slate-50 focus:bg-white rounded border border-transparent focus:border-teal-400 outline-none text-slate-600 print:p-0"
+                              />
+                            </td>
+                            <td className="print:hidden px-2 py-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteInventoryItem(item.id)}
+                                className="p-1.5 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer transition-colors"
+                                title="លុបសម្ភារៈ"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-slate-50 font-extrabold text-slate-800 border-t border-slate-200 print:bg-slate-100 print:border-slate-400">
+                          <td colSpan={3} className="px-4 py-2.5 text-right border-r border-slate-200 print:border-slate-300">
+                            សរុបរួម ({inventoryItems.length} មុខ)
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono border-r border-slate-200 print:border-slate-300">{totalQty}</td>
+                          <td className="px-3 py-2.5 text-center font-mono text-emerald-700 border-r border-slate-200 print:border-slate-300">{totalGood}</td>
+                          <td className="px-3 py-2.5 text-center font-mono text-rose-600 border-r border-slate-200 print:border-slate-300">{totalDamaged}</td>
+                          <td className="px-3 py-2.5 border-r border-slate-200 print:border-r-0" />
+                          <td className="print:hidden" />
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+
+                {/* Print Signatures */}
+                <div className="hidden print:flex justify-between items-start pt-6 text-xs text-slate-700 px-6">
+                  <div className="text-center space-y-10">
+                    <p className="font-bold">បានឃើញ និងឯកភាព<br />នាយកសាលា</p>
+                    <p className="font-extrabold text-slate-900">{schoolInfo.directorName || '........................'}</p>
+                  </div>
+                  <div className="text-center space-y-10">
+                    <p className="font-bold">គ្រូបន្ទុកថ្នាក់</p>
+                    <p className="font-extrabold text-slate-900">{selectedTeacher?.name || config.homeTeacherName || '........................'}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 3.4 បញ្ជីតាមដានវត្តមាន (Printable Monthly Daily Attendance Tracking Register) */}
+          {tasksSubTab === 'attendance_sheet' && (() => {
+            const daysArray = Array.from({ length: trackSheetDaysCount }, (_, i) => i + 1);
+            const filteredTrackStudents = classStudents.filter(s =>
+              !trackSheetSearch.trim() ||
+              s.nameKhmer.includes(trackSheetSearch.trim()) ||
+              (s.studentIdCard || '').toLowerCase().includes(trackSheetSearch.trim().toLowerCase())
+            );
+            const monthRecords = studentAttendance.filter(
+              a => a.classroomId === classroom.id && a.month === trackSheetMonth
+            );
+
+            return (
+              <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs space-y-5 print:border-none print:shadow-none print:p-0">
+                {/* Screen Controls */}
+                <div className="print:hidden flex flex-col xl:flex-row xl:items-center justify-between gap-4 border-b border-slate-100 pb-4">
+                  <div className="space-y-1">
+                    <h2 className="font-bold text-slate-800 text-lg flex items-center gap-2">
+                      <ClipboardList className="w-5 h-5 text-teal-600 shrink-0" />
+                      <span>បញ្ជីតាមដានវត្តមានប្រចាំខែ ({toArabicClassnameWithPrefix(classroom.name)})</span>
+                    </h2>
+                    <p className="text-slate-500 text-xs">
+                      ទម្រង់តាមដានវត្តមានប្រចាំថ្ងៃក្នុងខែ «{trackSheetMonth}» សម្រាប់កត់ត្រាដោយដៃ ឬបោះពុម្ពទិន្នន័យដែលបានស្រង់រួច
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={trackSheetSearch}
+                        onChange={e => setTrackSheetSearch(e.target.value)}
+                        placeholder="ស្វែងរកសិស្ស..."
+                        className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:bg-white focus:border-teal-500 w-36"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-500">ខែ៖</span>
+                      <select
+                        value={trackSheetMonth}
+                        onChange={e => setTrackSheetMonth(e.target.value)}
+                        className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-teal-700 outline-none cursor-pointer focus:border-teal-500"
+                      >
+                        <optgroup label="ឆមាសទី១">
+                          {sem1AttendanceMonths.map(mon => (
+                            <option key={`trk-s1-${mon}`} value={mon}>{mon}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="ឆមាសទី២">
+                          {sem2AttendanceMonths.map(mon => (
+                            <option key={`trk-s2-${mon}`} value={mon}>{mon}</option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-semibold text-slate-500">ចំនួនថ្ងៃ៖</span>
+                      <select
+                        value={trackSheetDaysCount}
+                        onChange={e => setTrackSheetDaysCount(Number(e.target.value) as 26 | 28 | 30 | 31)}
+                        className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none cursor-pointer focus:border-teal-500"
+                      >
+                        <option value={26}>២៦ ថ្ងៃ</option>
+                        <option value={28}>២៨ ថ្ងៃ</option>
+                        <option value={30}>៣០ ថ្ងៃ</option>
+                        <option value={31}>៣១ ថ្ងៃ</option>
+                      </select>
+                    </div>
+
+                    <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer select-none px-1">
+                      <input
+                        type="checkbox"
+                        checked={trackSheetShowRecorded}
+                        onChange={e => setTrackSheetShowRecorded(e.target.checked)}
+                        className="rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                      />
+                      <span>បង្ហាញទិន្នន័យកត់ត្រារួច</span>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs transition-colors"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      បោះពុម្ពបញ្ជីតាមដាន
+                    </button>
+                  </div>
+                </div>
+
+                {/* Official Print Header */}
+                <div className="hidden print:block space-y-2 mb-3">
+                  <div className="text-center space-y-0.5">
+                    <p className="text-xs font-extrabold text-slate-900">ព្រះរាជាណាចក្រកម្ពុជា</p>
+                    <p className="text-[11px] font-bold text-slate-700">ជាតិ សាសនា ព្រះមហាក្សត្រ</p>
+                  </div>
+                  <div className="flex items-end justify-between text-xs font-bold text-slate-700">
+                    <div>
+                      <p>មន្ទីរអប់រំ យុវជន និងកីឡា {schoolInfo.province}</p>
+                      <p>{schoolInfo.schoolType} {schoolInfo.schoolName}</p>
+                    </div>
+                    <div className="text-right">
+                      <p>ឆ្នាំសិក្សា៖ {config.academicYear}</p>
+                      <p>{toArabicClassnameWithPrefix(classroom.name)} · ខែ {trackSheetMonth}</p>
+                    </div>
+                  </div>
+                  <h3 className="text-center text-sm font-extrabold text-slate-900 pt-1.5 border-t border-slate-300">
+                    បញ្ជីតាមដានវត្តមានសិស្សប្រចាំខែ {trackSheetMonth}
+                  </h3>
+                </div>
+
+                {filteredTrackStudents.length === 0 ? (
+                  <div className="p-10 border border-dashed border-slate-200 rounded-2xl text-center text-slate-400 text-xs font-semibold">
+                    សូមបញ្ចូលបញ្ជីឈ្មោះសិស្សក្នុងថ្នាក់ជាមុនសិន!
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="overflow-x-auto border border-slate-200 rounded-xl print:border-slate-400 print:rounded-none">
+                      <table className="w-full text-left border-collapse text-[11px]">
+                        <thead>
+                          <tr className="bg-emerald-700 text-white font-bold print:bg-slate-100 print:text-slate-900">
+                            <th className="px-2 py-2.5 text-center w-9 border-r border-emerald-600 print:border-slate-300 sticky left-0 bg-emerald-700 print:static print:bg-slate-100">ល.រ</th>
+                            <th className="px-3 py-2.5 min-w-[140px] border-r border-emerald-600 print:border-slate-300 sticky left-9 bg-emerald-700 print:static print:bg-slate-100">គោត្តនាម-នាម</th>
+                            <th className="px-2 py-2.5 text-center w-10 border-r border-emerald-600 print:border-slate-300">ភេទ</th>
+                            {daysArray.map(d => (
+                              <th
+                                key={d}
+                                className="px-1 py-2.5 text-center min-w-[24px] font-mono border-r border-emerald-600/70 print:border-slate-300 print:min-w-[18px] print:px-0.5"
+                              >
+                                {d}
+                              </th>
+                            ))}
+                            <th className="px-2 py-2.5 text-center w-10 border-r border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">ច</th>
+                            <th className="px-2 py-2.5 text-center w-10 border-r border-emerald-600 bg-emerald-800 print:bg-slate-200 print:border-slate-300">អ</th>
+                            <th className="px-2 py-2.5 text-center w-12 bg-emerald-900 print:bg-slate-200">សរុប</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 print:divide-slate-300">
+                          {filteredTrackStudents.map((s, idx) => {
+                            const sRecs = monthRecords.filter(a => a.studentId === s.id);
+                            const dayStatusMap: { [day: number]: string } = {};
+                            let excusedCount = 0;
+                            let unexcusedCount = 0;
+
+                            sRecs.forEach(r => {
+                              const parts = r.date.split('-');
+                              const dayNum = parts.length === 3 ? parseInt(parts[2], 10) : NaN;
+                              if (!isNaN(dayNum)) {
+                                dayStatusMap[dayNum] = r.status;
+                              }
+                              if (r.status === 'អវត្តមានមានច្បាប់') excusedCount++;
+                              if (r.status === 'អវត្តមានគ្មានច្បាប់') unexcusedCount++;
+                            });
+
+                            return (
+                              <tr key={s.id} className="hover:bg-slate-50/70">
+                                <td className="px-2 py-2 text-center font-mono text-slate-500 border-r border-slate-100 print:border-slate-300 sticky left-0 bg-white print:static">
+                                  {s.rollNumber || idx + 1}
+                                </td>
+                                <td className="px-3 py-2 font-bold text-slate-800 border-r border-slate-100 print:border-slate-300 whitespace-nowrap sticky left-9 bg-white print:static">
+                                  {s.nameKhmer}
+                                </td>
+                                <td className="px-2 py-2 text-center border-r border-slate-100 print:border-slate-300">
+                                  {s.gender === 'ស្រី' ? 'ស' : 'ប'}
+                                </td>
+                                {daysArray.map(d => {
+                                  const st = trackSheetShowRecorded ? dayStatusMap[d] : undefined;
+                                  let mark = '';
+                                  let cls = 'text-slate-300';
+                                  if (st === 'វត្តមាន') {
+                                    mark = 'វ';
+                                    cls = 'text-emerald-600 font-bold';
+                                  } else if (st === 'អវត្តមានមានច្បាប់') {
+                                    mark = 'ច';
+                                    cls = 'text-sky-600 font-extrabold bg-sky-50/70 print:bg-transparent';
+                                  } else if (st === 'អវត្តមានគ្មានច្បាប់') {
+                                    mark = 'អ';
+                                    cls = 'text-rose-600 font-extrabold bg-rose-50/70 print:bg-transparent';
+                                  }
+                                  return (
+                                    <td
+                                      key={d}
+                                      className={`px-0.5 py-2 text-center border-r border-slate-100 print:border-slate-300 ${cls}`}
+                                    >
+                                      {mark}
+                                    </td>
+                                  );
+                                })}
+                                <td className="px-1.5 py-2 text-center font-mono font-bold text-sky-700 border-r border-slate-100 print:border-slate-300">
+                                  {trackSheetShowRecorded && excusedCount > 0 ? excusedCount : ''}
+                                </td>
+                                <td className="px-1.5 py-2 text-center font-mono font-bold text-rose-600 border-r border-slate-100 print:border-slate-300">
+                                  {trackSheetShowRecorded && unexcusedCount > 0 ? unexcusedCount : ''}
+                                </td>
+                                <td className="px-1.5 py-2 text-center font-mono font-extrabold text-slate-900 bg-slate-50/50 print:bg-transparent">
+                                  {trackSheetShowRecorded && (excusedCount + unexcusedCount) > 0 ? (excusedCount + unexcusedCount) : ''}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Legend */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
+                      <div className="flex flex-wrap items-center gap-3 font-semibold">
+                        <span>កំណត់សម្គាល់៖</span>
+                        <span className="text-emerald-700 font-bold">វ = វត្តមាន</span>
+                        <span className="text-sky-700 font-bold">ច = អវត្តមានមានច្បាប់</span>
+                        <span className="text-rose-600 font-bold">អ = អវត្តមានគ្មានច្បាប់</span>
+                      </div>
+                      <span>សិស្សសរុប៖ {filteredTrackStudents.length} នាក់ (ស្រី {filteredTrackStudents.filter(s => s.gender === 'ស្រី').length} នាក់)</span>
+                    </div>
+
+                    {/* Print Signatures */}
+                    <div className="hidden print:flex justify-between items-start pt-5 text-xs text-slate-700 px-6">
+                      <div className="text-center space-y-10">
+                        <p className="font-bold">បានឃើញ និងឯកភាព<br />នាយកសាលា</p>
+                        <p className="font-extrabold text-slate-900">{schoolInfo.directorName || '........................'}</p>
+                      </div>
+                      <div className="text-center space-y-10">
+                        <p className="font-bold">គ្រូបន្ទុកថ្នាក់</p>
+                        <p className="font-extrabold text-slate-900">{selectedTeacher?.name || config.homeTeacherName || '........................'}</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -1647,8 +2569,8 @@ export default function ClassroomDetails({
                 {scoreSubTab === 'annual' && 'មធ្យមភាគប្រចាំឆ្នាំ'}
               </h2>
               <p className="text-slate-500 text-xs">
-                {scoreSubTab === 'monthly' && `បញ្ចូលពិន្ទុប្រចាំខែសម្រាប់សិស្សម្នាក់ៗតាមមុខវិជ្ជា (សន្ទស្សន៍ i = ${totalCoefficients})`}
-                {scoreSubTab === 'semester' && `បញ្ចូលពិន្ទុប្រឡងប្រចាំឆមាស និងគណនាមធ្យមភាគប្រចាំឆមាស (សន្ទស្សន៍ i = ${totalCoefficients})`}
+                {scoreSubTab === 'monthly' && `បញ្ចូលពិន្ទុប្រចាំខែសម្រាប់សិស្សម្នាក់ៗតាមមុខវិជ្ជា (សន្ទស្សន៍ i = ${monthlyTotalCoefficients})`}
+                {scoreSubTab === 'semester' && `បញ្ចូលពិន្ទុប្រឡងប្រចាំឆមាស និងគណនាមធ្យមភាគប្រចាំឆមាស (សន្ទស្សន៍ i = ${semesterTotalCoefficients})`}
                 {scoreSubTab === 'annual' && 'តារាងសរុបមធ្យមភាគឆមាសទី១ ឆមាសទី២ និងមធ្យមភាគប្រចាំឆ្នាំរបស់សិស្ស'}
               </p>
             </div>
@@ -1719,7 +2641,7 @@ export default function ClassroomDetails({
                         <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap">
                           <th className="px-3 py-3 text-center w-12 border-r border-emerald-600 sticky left-0 bg-emerald-700 z-10">ល.រ</th>
                           <th className="px-4 py-3 min-w-[160px] border-r border-emerald-600 sticky left-12 bg-emerald-700 z-10">ឈ្មោះសិស្សខ្មែរ</th>
-                          {activeConfigSubjects.map(sub => {
+                          {activeMonthlySubjects.map(sub => {
                             const mx = sub.maxScore || (sub.coefficient * 50);
                             return (
                               <th key={sub.id} className="px-2.5 py-2.5 text-center min-w-[92px] border-r border-emerald-600">
@@ -1747,7 +2669,7 @@ export default function ClassroomDetails({
                               <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 sticky left-12 bg-white whitespace-nowrap">
                                 {s.nameKhmer}
                               </td>
-                              {activeConfigSubjects.map(sub => {
+                              {activeMonthlySubjects.map(sub => {
                                 const val = editingScoresLocal[s.id]?.[sub.id] || '';
                                 const mx = sub.maxScore || (sub.coefficient * 50);
                                 const numVal = parseFloat(val);
@@ -1816,7 +2738,7 @@ export default function ClassroomDetails({
                         <tr className="bg-emerald-700 text-white font-bold text-xs whitespace-nowrap">
                           <th className="px-3 py-3 text-center w-12 border-r border-emerald-600 sticky left-0 bg-emerald-700 z-10">ល.រ</th>
                           <th className="px-4 py-3 min-w-[160px] border-r border-emerald-600 sticky left-12 bg-emerald-700 z-10">ឈ្មោះសិស្សខ្មែរ</th>
-                          {activeConfigSubjects.map(sub => {
+                          {activeSemesterSubjects.map(sub => {
                             const mx = sub.maxScore || (sub.coefficient * 50);
                             return (
                               <th key={sub.id} className="px-2.5 py-2.5 text-center min-w-[92px] border-r border-emerald-600">
@@ -1846,7 +2768,7 @@ export default function ClassroomDetails({
                               <td className="px-4 py-2.5 font-bold text-slate-800 border-r border-slate-100 sticky left-12 bg-white whitespace-nowrap">
                                 {s.nameKhmer}
                               </td>
-                              {activeConfigSubjects.map(sub => {
+                              {activeSemesterSubjects.map(sub => {
                                 const val = editingSemesterScoresLocal[s.id]?.[sub.id] || '';
                                 const mx = sub.maxScore || (sub.coefficient * 50);
                                 const numVal = parseFloat(val);
@@ -2851,7 +3773,7 @@ export default function ClassroomDetails({
                           <th className="px-3 py-3 text-center w-12 border-r border-emerald-600 sticky left-0 bg-emerald-700 z-10 print:static print:bg-slate-100">ល.រ</th>
                           <th className="px-4 py-3 min-w-[150px] border-r border-emerald-600 sticky left-12 bg-emerald-700 z-10 print:static print:bg-slate-100">គោត្តនាម-នាម</th>
                           <th className="px-3 py-3 text-center border-r border-emerald-600">ភេទ</th>
-                          {activeConfigSubjects.map(sub => {
+                          {activeResultsSubjects.map(sub => {
                             const mx = sub.maxScore || (sub.coefficient * 50);
                             return (
                               <th key={sub.id} className="px-2.5 py-2.5 text-center min-w-[76px] border-r border-emerald-600">
@@ -2880,7 +3802,7 @@ export default function ClassroomDetails({
                             <td className="px-3 py-2 text-center border-r border-slate-100">
                               {item.student.gender}
                             </td>
-                            {activeConfigSubjects.map(sub => {
+                            {activeResultsSubjects.map(sub => {
                               const val = item.subjectScores[sub.id];
                               const mx = sub.maxScore || (sub.coefficient * 50);
                               const isLow = val !== null && val !== undefined && val < mx / 2;
@@ -3034,7 +3956,7 @@ export default function ClassroomDetails({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
-                              {activeConfigSubjects.map((sub, idx) => {
+                              {activeResultsSubjects.map((sub, idx) => {
                                 const mx = sub.maxScore || (sub.coefficient * 50) || 50;
                                 const sc = studentReport.subjectScores[sub.id];
                                 const norm50 = sc !== null && sc !== undefined ? (sc / mx) * 50 : 0;
@@ -3255,7 +4177,7 @@ export default function ClassroomDetails({
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
-                              {activeConfigSubjects.map((sub, idx) => {
+                              {activeAnnualSubjects.map((sub, idx) => {
                                 const mx = sub.maxScore || (sub.coefficient * 50) || 50;
                                 const s1m = getSubjectAvgForMonths(activeStudent.id, sub.id, config.semester1Months);
                                 const s1e = getSubjectExamScore(activeStudent.id, sub.id, 'ឆមាសទី១');

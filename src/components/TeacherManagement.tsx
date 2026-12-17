@@ -1113,6 +1113,11 @@ export default function TeacherManagement({
           if (sub.name) subjectsSet.add(sub.name);
         });
       }
+      if (cls.preStartConfig?.semesterSubjects) {
+        cls.preStartConfig.semesterSubjects.forEach(sub => {
+          if (sub.name) subjectsSet.add(sub.name);
+        });
+      }
     });
 
     const list = Array.from(subjectsSet);

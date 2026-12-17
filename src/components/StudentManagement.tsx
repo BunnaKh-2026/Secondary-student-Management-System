@@ -385,22 +385,23 @@ export default function StudentManagement({
   const [localSubjects, setLocalSubjects] = useState<{ [classroomId: string]: any[] }>({});
   const [localMonths, setLocalMonths] = useState<{ [classroomId: string]: string[] }>({});
   const [categorySubjects, setCategorySubjects] = useState<{ [catId: string]: any[] }>({});
-  const [successToast, setSuccessToast] = useState<{ message: string, classroomId: string } | null>(null);
+  const [categorySemesterSubjects, setCategorySemesterSubjects] = useState<{ [catId: string]: any[] }>({});
+  const [successToast, setSuccessToast] = useState<{ message: string; classroomId: string; scope?: 'monthly' | 'semester' } | null>(null);
 
   // Drag and Drop state for subject coefficients reordering
-  const [draggingInfo, setDraggingInfo] = useState<{ catId: string; index: number } | null>(null);
-  const [dragOverInfo, setDragOverInfo] = useState<{ catId: string; index: number } | null>(null);
+  const [draggingInfo, setDraggingInfo] = useState<{ catId: string; scope: 'monthly' | 'semester'; index: number } | null>(null);
+  const [dragOverInfo, setDragOverInfo] = useState<{ catId: string; scope: 'monthly' | 'semester'; index: number } | null>(null);
 
   // Subject deleting / adding / restoring states
-  const [subjectToDelete, setSubjectToDelete] = useState<{ catId: string; subId: string; subName: string } | null>(null);
-  const [categoryToRestore, setCategoryToRestore] = useState<{ catId: string; catName: string } | null>(null);
-  const [addingSubjectCatId, setAddingSubjectCatId] = useState<string | null>(null);
+  const [subjectToDelete, setSubjectToDelete] = useState<{ catId: string; scope: 'monthly' | 'semester'; subId: string; subName: string } | null>(null);
+  const [categoryToRestore, setCategoryToRestore] = useState<{ catId: string; scope: 'monthly' | 'semester'; catName: string } | null>(null);
+  const [addingSubjectTarget, setAddingSubjectTarget] = useState<{ catId: string; scope: 'monthly' | 'semester' } | null>(null);
   const [newSubjectName, setNewSubjectName] = useState('');
   const [newSubjectCode, setNewSubjectCode] = useState('');
   const [newSubjectMaxScore, setNewSubjectMaxScore] = useState<number | string>(50);
 
   // Subject editing states
-  const [editingSubjectConfig, setEditingSubjectConfig] = useState<{ catId: string; sub: any } | null>(null);
+  const [editingSubjectConfig, setEditingSubjectConfig] = useState<{ catId: string; scope: 'monthly' | 'semester'; sub: any } | null>(null);
   const [editSubjectName, setEditSubjectName] = useState('');
   const [editSubjectCode, setEditSubjectCode] = useState('');
   const [editSubjectMaxScore, setEditSubjectMaxScore] = useState<number | string>(50);
@@ -1145,42 +1146,52 @@ export default function StudentManagement({
     ];
 
     const updatedCategorySubjects: { [catId: string]: any[] } = {};
+    const updatedCategorySemesterSubjects: { [catId: string]: any[] } = {};
+
+    const normalizeSubList = (list: any[]) =>
+      list.map(ex => {
+        const maxScore = ex.maxScore !== undefined ? ex.maxScore : (ex.coefficient !== undefined ? ex.coefficient * 50 : 50);
+        return {
+          id: ex.id,
+          name: ex.name,
+          isActive: ex.isActive !== undefined ? ex.isActive : true,
+          maxScore,
+          coefficient: parseFloat((maxScore / 50).toFixed(2)),
+          code: ex.code || ex.id.toUpperCase(),
+        };
+      });
 
     categoriesList.forEach(cat => {
       const clsInCat = getClassroomsForCategory(cat.id, classrooms);
       if (clsInCat.length === 0) return;
 
-      // Find any classroom that has subjects configured
+      const defaultLayout = getStandardSubjectsForCategory(cat.id).map(def => ({
+        ...def,
+        code: def.code || def.id.toUpperCase(),
+      }));
+
+      // Monthly subjects
       const customizedClass = clsInCat.find(c => c.preStartConfig?.subjects && c.preStartConfig.subjects.length > 0);
-      const defaultLayout = getStandardSubjectsForCategory(cat.id);
       const rawExistingSubjects = customizedClass?.preStartConfig?.subjects || [];
       const existingSubjects = rawExistingSubjects.filter(ex => !isSubjectExcludedForCategory(cat.id, ex.name, ex.id));
+      const monthlyMerged = customizedClass ? normalizeSubList(existingSubjects) : defaultLayout;
+      updatedCategorySubjects[cat.id] = monthlyMerged;
 
-      // Merge layouts: if there is a customized classroom config, trust its existing subjects (which contains deletions, ordering, and edits). Otherwise, use default layout.
-      let merged: any[] = [];
-      if (customizedClass) {
-        merged = existingSubjects.map(ex => {
-          const maxScore = ex.maxScore !== undefined ? ex.maxScore : (ex.coefficient !== undefined ? ex.coefficient * 50 : 50);
-          return {
-            id: ex.id,
-            name: ex.name,
-            isActive: ex.isActive !== undefined ? ex.isActive : true,
-            maxScore,
-            coefficient: parseFloat((maxScore / 50).toFixed(2)),
-            code: ex.code || ex.id.toUpperCase(),
-          };
-        });
+      // Semester subjects
+      const customizedSemesterClass = clsInCat.find(
+        c => c.preStartConfig?.semesterSubjects && c.preStartConfig.semesterSubjects.length > 0
+      );
+      if (customizedSemesterClass) {
+        const rawExistingSem = customizedSemesterClass.preStartConfig?.semesterSubjects || [];
+        const existingSem = rawExistingSem.filter(ex => !isSubjectExcludedForCategory(cat.id, ex.name, ex.id));
+        updatedCategorySemesterSubjects[cat.id] = normalizeSubList(existingSem);
       } else {
-        merged = defaultLayout.map(def => ({
-          ...def,
-          code: def.code || def.id.toUpperCase(),
-        }));
+        updatedCategorySemesterSubjects[cat.id] = monthlyMerged.map(item => ({ ...item }));
       }
-
-      updatedCategorySubjects[cat.id] = merged;
     });
 
     setCategorySubjects(updatedCategorySubjects);
+    setCategorySemesterSubjects(updatedCategorySemesterSubjects);
   }, [classrooms]);
 
   const handleSaveClassroomConfig = (classId: string, updatedSubjects: any[]) => {
@@ -1213,18 +1224,19 @@ export default function StudentManagement({
     setTimeout(() => setSuccessToast(null), 3000);
   };
 
-  const handleCategoryToggleSub = (catId: string, subId: string) => {
-    setCategorySubjects(prev => {
-      const current = prev[catId] || [];
-      const updated = current.map(s => s.id === subId ? { ...s, isActive: !s.isActive } : s);
-      autoSaveCategorySubjects(catId, updated);
-      return { ...prev, [catId]: updated };
-    });
+  const handleCategoryToggleSub = (catId: string, scope: 'monthly' | 'semester', subId: string) => {
+    const current = (scope === 'monthly' ? categorySubjects[catId] : categorySemesterSubjects[catId]) || [];
+    const updated = current.map(s => s.id === subId ? { ...s, isActive: !s.isActive } : s);
+    const setter = scope === 'monthly' ? setCategorySubjects : setCategorySemesterSubjects;
+    setter(prev => ({ ...prev, [catId]: updated }));
+    autoSaveCategorySubjects(catId, updated, scope);
   };
 
-  const autoSaveCategorySubjects = (catId: string, updatedSubs: any[]) => {
+  const autoSaveCategorySubjects = (catId: string, updatedSubs: any[], scope: 'monthly' | 'semester') => {
     const catClassrooms = getClassroomsForCategory(catId, classrooms);
     const catClassIds = catClassrooms.map(c => c.id);
+    const fallbackMonthly = categorySubjects[catId] || getStandardSubjectsForCategory(catId);
+    const fallbackSemester = categorySemesterSubjects[catId] || fallbackMonthly;
 
     const updatedClassrooms = classrooms.map(c => {
       if (catClassIds.includes(c.id)) {
@@ -1237,11 +1249,14 @@ export default function StudentManagement({
           activeMonthsForAverage: ['វិច្ឆិកា', 'ធ្នូ', 'មករា', 'កុម្ភៈ', 'មីនា'],
           subjects: []
         };
+        const currentMonthly = preStartConfig.subjects && preStartConfig.subjects.length > 0 ? preStartConfig.subjects : fallbackMonthly;
+        const currentSemester = preStartConfig.semesterSubjects && preStartConfig.semesterSubjects.length > 0 ? preStartConfig.semesterSubjects : fallbackSemester;
         return {
           ...c,
           preStartConfig: {
             ...preStartConfig,
-            subjects: updatedSubs
+            subjects: scope === 'monthly' ? updatedSubs : currentMonthly,
+            semesterSubjects: scope === 'semester' ? updatedSubs : currentSemester,
           }
         };
       }
@@ -1255,7 +1270,8 @@ export default function StudentManagement({
     }
     setSuccessToast({
       message: `បានរក្សាទុកដោយស្វ័យប្រវត្តិ!`,
-      classroomId: catId
+      classroomId: catId,
+      scope,
     });
     successToastTimeoutRef.current = setTimeout(() => {
       setSuccessToast(null);
@@ -1316,23 +1332,22 @@ export default function StudentManagement({
     }, 2000);
   };
 
-  const handleCategoryMaxScoreChange = (catId: string, subId: string, val: number) => {
-    setCategorySubjects(prev => {
-      const current = prev[catId] || [];
-      const updated = current.map(s => {
-        if (s.id === subId) {
-          const maxVal = Math.max(0, val);
-          return { 
-            ...s, 
-            maxScore: maxVal,
-            coefficient: parseFloat((maxVal / 50).toFixed(2))
-          };
-        }
-        return s;
-      });
-      autoSaveCategorySubjects(catId, updated);
-      return { ...prev, [catId]: updated };
+  const handleCategoryMaxScoreChange = (catId: string, scope: 'monthly' | 'semester', subId: string, val: number) => {
+    const current = (scope === 'monthly' ? categorySubjects[catId] : categorySemesterSubjects[catId]) || [];
+    const updated = current.map(s => {
+      if (s.id === subId) {
+        const maxVal = Math.max(0, val);
+        return { 
+          ...s, 
+          maxScore: maxVal,
+          coefficient: parseFloat((maxVal / 50).toFixed(2))
+        };
+      }
+      return s;
     });
+    const setter = scope === 'monthly' ? setCategorySubjects : setCategorySemesterSubjects;
+    setter(prev => ({ ...prev, [catId]: updated }));
+    autoSaveCategorySubjects(catId, updated, scope);
   };
 
   const handleDragEnd = () => {
@@ -1340,25 +1355,24 @@ export default function StudentManagement({
     setDragOverInfo(null);
   };
 
-  const handleDropRow = (targetCatId: string, targetIndex: number) => {
-    if (!draggingInfo || draggingInfo.catId !== targetCatId) return;
+  const handleDropRow = (targetCatId: string, scope: 'monthly' | 'semester', targetIndex: number) => {
+    if (!draggingInfo || draggingInfo.catId !== targetCatId || draggingInfo.scope !== scope) return;
     const sourceIndex = draggingInfo.index;
     if (sourceIndex === targetIndex) return;
 
-    setCategorySubjects(prev => {
-      const current = prev[targetCatId] || [];
-      const updated = [...current];
-      const [movedItem] = updated.splice(sourceIndex, 1);
-      updated.splice(targetIndex, 0, movedItem);
-      autoSaveCategorySubjects(targetCatId, updated);
-      return { ...prev, [targetCatId]: updated };
-    });
+    const current = (scope === 'monthly' ? categorySubjects[targetCatId] : categorySemesterSubjects[targetCatId]) || [];
+    const updated = [...current];
+    const [movedItem] = updated.splice(sourceIndex, 1);
+    updated.splice(targetIndex, 0, movedItem);
+    const setter = scope === 'monthly' ? setCategorySubjects : setCategorySemesterSubjects;
+    setter(prev => ({ ...prev, [targetCatId]: updated }));
+    autoSaveCategorySubjects(targetCatId, updated, scope);
 
     setDraggingInfo(null);
     setDragOverInfo(null);
   };
 
-  const handleAddSubject = (catId: string) => {
+  const handleAddSubject = (catId: string, scope: 'monthly' | 'semester') => {
     if (!newSubjectName.trim()) return;
     const maxScore = parseFloat(newSubjectMaxScore as string) || 0;
     if (maxScore <= 0) return;
@@ -1373,80 +1387,67 @@ export default function StudentManagement({
       code: code.toUpperCase()
     };
 
-    setCategorySubjects(prev => {
-      const current = prev[catId] || [];
-      // Avoid duplicate names if they exist
-      if (current.some(s => s.name.toLowerCase() === newSubjectName.trim().toLowerCase())) {
-        showToast('ឈ្មោះមុខវិជ្ជាមានរួចហើយ!', 'info');
-        return prev;
-      }
-      const updated = [...current, newSub];
-      autoSaveCategorySubjects(catId, updated);
-      return {
-        ...prev,
-        [catId]: updated
-      };
-    });
+    const current = (scope === 'monthly' ? categorySubjects[catId] : categorySemesterSubjects[catId]) || [];
+    if (current.some(s => s.name.toLowerCase() === newSubjectName.trim().toLowerCase())) {
+      showToast('ឈ្មោះមុខវិជ្ជាមានរួចហើយ!', 'info');
+      return;
+    }
+
+    const updated = [...current, newSub];
+    const setter = scope === 'monthly' ? setCategorySubjects : setCategorySemesterSubjects;
+    setter(prev => ({ ...prev, [catId]: updated }));
+    autoSaveCategorySubjects(catId, updated, scope);
 
     setNewSubjectName('');
     setNewSubjectCode('');
     setNewSubjectMaxScore(50);
-    setAddingSubjectCatId(null);
+    setAddingSubjectTarget(null);
     showToast('បានបន្ថែមមុខវិជ្ជាថ្មី!');
   };
 
   const handleEditSubject = () => {
     if (!editingSubjectConfig) return;
-    const { catId, sub } = editingSubjectConfig;
+    const { catId, scope, sub } = editingSubjectConfig;
     if (!editSubjectName.trim()) return;
     const maxScore = parseFloat(editSubjectMaxScore as string) || 0;
     if (maxScore <= 0) return;
 
-    setCategorySubjects(prev => {
-      const current = prev[catId] || [];
-      const updated = current.map(s => {
-        if (s.id === sub.id) {
-          return {
-            ...s,
-            name: editSubjectName.trim(),
-            code: (editSubjectCode.trim() || s.code || s.id).toUpperCase(),
-            maxScore,
-            coefficient: parseFloat((maxScore / 50).toFixed(2)),
-          };
-        }
-        return s;
-      });
-      autoSaveCategorySubjects(catId, updated);
-      return {
-        ...prev,
-        [catId]: updated
-      };
+    const current = (scope === 'monthly' ? categorySubjects[catId] : categorySemesterSubjects[catId]) || [];
+    const updated = current.map(s => {
+      if (s.id === sub.id) {
+        return {
+          ...s,
+          name: editSubjectName.trim(),
+          code: (editSubjectCode.trim() || s.code || s.id).toUpperCase(),
+          maxScore,
+          coefficient: parseFloat((maxScore / 50).toFixed(2)),
+        };
+      }
+      return s;
     });
+    const setter = scope === 'monthly' ? setCategorySubjects : setCategorySemesterSubjects;
+    setter(prev => ({ ...prev, [catId]: updated }));
+    autoSaveCategorySubjects(catId, updated, scope);
 
     setEditingSubjectConfig(null);
     showToast('បានកែសម្រួលមុខវិជ្ជាជោគជ័យ!');
   };
 
-  const handleDeleteSubject = (catId: string, subId: string) => {
-    setCategorySubjects(prev => {
-      const current = prev[catId] || [];
-      const updated = current.filter(s => s.id !== subId);
-      autoSaveCategorySubjects(catId, updated);
-      return { ...prev, [catId]: updated };
-    });
+  const handleDeleteSubject = (catId: string, scope: 'monthly' | 'semester', subId: string) => {
+    const current = (scope === 'monthly' ? categorySubjects[catId] : categorySemesterSubjects[catId]) || [];
+    const updated = current.filter(s => s.id !== subId);
+    const setter = scope === 'monthly' ? setCategorySubjects : setCategorySemesterSubjects;
+    setter(prev => ({ ...prev, [catId]: updated }));
+    autoSaveCategorySubjects(catId, updated, scope);
     setSubjectToDelete(null);
     showToast('បានលុបមុខវិជ្ជាពីបញ្ជី!');
   };
 
-  const handleRestoreDefaultSubjects = (catId: string) => {
+  const handleRestoreDefaultSubjects = (catId: string, scope: 'monthly' | 'semester') => {
     const defaultLayout = getStandardSubjectsForCategory(catId);
-    setCategorySubjects(prev => {
-      autoSaveCategorySubjects(catId, defaultLayout);
-      return {
-        ...prev,
-        [catId]: defaultLayout
-      };
-    });
+    const setter = scope === 'monthly' ? setCategorySubjects : setCategorySemesterSubjects;
+    setter(prev => ({ ...prev, [catId]: defaultLayout }));
+    autoSaveCategorySubjects(catId, defaultLayout, scope);
     setCategoryToRestore(null);
     showToast('បានស្ដារមុខវិជ្ជាដើមឡើងវិញ!');
   };
@@ -2842,7 +2843,7 @@ export default function StudentManagement({
             <h1 className="text-xl font-extrabold text-slate-800 tracking-tight">{header.title}</h1>
           </div>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          <div className="space-y-6">
             {[
               { id: 'G7', name: 'កម្រិតថ្នាក់ទី៧' },
               { id: 'G8', name: 'កម្រិតថ្នាក់ទី៨' },
@@ -2858,16 +2859,36 @@ export default function StudentManagement({
                 // ONLY show if classrooms exist for this category
                 if (catClassrooms.length === 0) return null;
 
-                const currentSubs = categorySubjects[cat.id] || [];
-                const hasToast = successToast?.classroomId === cat.id;
+                const scopePanels: Array<{
+                  scope: 'monthly' | 'semester';
+                  title: string;
+                  subs: any[];
+                  badgeClass: string;
+                  theadClass: string;
+                }> = [
+                  {
+                    scope: 'monthly',
+                    title: 'សម្រាប់ប្រចាំខែ',
+                    subs: categorySubjects[cat.id] || [],
+                    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                    theadClass: 'bg-emerald-700',
+                  },
+                  {
+                    scope: 'semester',
+                    title: 'សម្រាប់ប្រឡងឆមាស',
+                    subs: categorySemesterSubjects[cat.id] || [],
+                    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+                    theadClass: 'bg-teal-700',
+                  },
+                ];
 
                 return (
-                  <div key={cat.id} className="bg-white rounded-xl border border-slate-200/80 shadow-xs hover:shadow-xs transition-all overflow-hidden flex flex-col justify-between">
-                    <div className="p-5 space-y-4">
-                      {/* Header with Category Name & Affected Classes */}
-                      <div className="border-b border-slate-100 pb-3">
+                  <div key={cat.id} className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+                    {/* Grade Category Header */}
+                    <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
                         <h3 className="text-base font-extrabold text-slate-800">{cat.name}</h3>
-                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
                           <span className="font-extrabold text-slate-700">
                             ថ្នាក់អនុវត្ត ({catClassrooms.length})៖
                           </span>
@@ -2876,161 +2897,186 @@ export default function StudentManagement({
                           </span>
                         </div>
                       </div>
-
-                      {/* Table of Subjects (Single layout / under each other, compact length) */}
-                      <div className="max-h-[460px] overflow-x-auto overflow-y-auto pr-1 border border-slate-100 rounded-xl overflow-hidden shadow-2xs">
-                        <table className="w-full min-w-[400px] text-left text-xs border-collapse">
-                          <thead>
-                            <tr className="bg-emerald-700 text-white font-extrabold select-none sticky top-0 z-10 whitespace-nowrap text-center" id="coefficients-list-th-row">
-                              <th className="p-2 text-center w-12 border-l border-r border-b border-white/30 whitespace-nowrap">ល.រ</th>
-                              <th className="p-2 text-center w-24 border-r border-b border-white/30 whitespace-nowrap">កូដមុខវិជ្ជា</th>
-                              <th className="p-2 text-center w-28 border-r border-b border-white/30 whitespace-nowrap">មុខវិជ្ជា</th>
-                              <th className="p-2 text-center w-24 border-r border-b border-white/30 whitespace-nowrap">ពិន្ទុអតិបរមា</th>
-                              <th className="p-2 text-center w-16 border-r border-b border-white/30 whitespace-nowrap">មេគុណ</th>
-                              <th className="p-2 text-center w-20 border-b border-white/30 text-white whitespace-nowrap">សកម្មភាព</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {currentSubs.map((s, idx) => {
-                              const mx = s.maxScore !== undefined ? s.maxScore : 50;
-                              const currentCode = s.code || s.id.toUpperCase();
-                              return (
-                                <tr 
-                                  key={s.id} 
-                                  draggable={true}
-                                  onDragStart={(e) => {
-                                    const target = e.target as HTMLElement;
-                                    if (target.closest('input') || target.closest('button')) {
-                                      e.preventDefault();
-                                      return;
-                                    }
-                                    setDraggingInfo({ catId: cat.id, index: idx });
-                                  }}
-                                  onDragOver={(e) => {
-                                    if (draggingInfo && draggingInfo.catId === cat.id) {
-                                      e.preventDefault();
-                                      if (dragOverInfo?.index !== idx) {
-                                        setDragOverInfo({ catId: cat.id, index: idx });
-                                      }
-                                    }
-                                  }}
-                                  onDrop={() => {
-                                    if (draggingInfo && draggingInfo.catId === cat.id) {
-                                      handleDropRow(cat.id, idx);
-                                    }
-                                  }}
-                                  onDragEnd={handleDragEnd}
-                                  className={`border-b border-slate-100 transition-all duration-150 group/row whitespace-nowrap
-                                    text-slate-800
-                                    ${draggingInfo?.catId === cat.id && draggingInfo?.index === idx ? 'opacity-40 bg-violet-50/20' : ''}
-                                    ${dragOverInfo?.catId === cat.id && dragOverInfo?.index === idx ? 'bg-violet-50/40 border-y-2 border-violet-200' : 'hover:bg-slate-50/50'}
-                                  `}
-                                >
-                                  {/* Index column with grip handle */}
-                                  <td className="p-2 text-center font-bold text-slate-500 font-sans select-none whitespace-nowrap border-l border-r border-b border-slate-100">
-                                    <div className="flex items-center justify-center gap-1">
-                                      <GripVertical className="w-3.5 h-3.5 text-slate-400 group-hover/row:text-violet-500 hover:text-violet-600 transition-colors cursor-grab active:cursor-grabbing shrink-0" />
-                                      <span>{idx + 1}</span>
-                                    </div>
-                                  </td>
-
-                                  {/* Subject Code column */}
-                                  <td className="p-2 text-center font-bold font-mono text-[11px] text-slate-700 whitespace-nowrap border-r border-b border-slate-100" title={currentCode}>
-                                    {currentCode}
-                                  </td>
-
-                                  {/* Subject name column */}
-                                  <td className="p-2 text-left pl-4 font-bold font-sans whitespace-nowrap border-r border-b border-slate-100" title={s.name}>
-                                    <span className="text-slate-800 font-extrabold">
-                                      {s.name}
-                                    </span>
-                                  </td>
-
-                                  {/* Max Score Input column */}
-                                  <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-100">
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max="500"
-                                      value={mx === 0 ? '' : mx}
-                                      onChange={e => handleCategoryMaxScoreChange(cat.id, s.id, parseFloat(e.target.value) || 0)}
-                                      className="w-14 text-center font-extrabold text-violet-700 bg-transparent outline-none text-[11px] font-sans focus:ring-0 focus:outline-none"
-                                    />
-                                  </td>
-
-                                  {/* Calculated Coefficient column */}
-                                  <td className="p-2 text-center whitespace-nowrap border-r border-b border-slate-100">
-                                    <span className="text-[11px] font-extrabold text-violet-700 select-none font-sans inline-block whitespace-nowrap">
-                                      {`${(mx / 50).toFixed(2).replace(/\.?0+$/, '')}`}
-                                    </span>
-                                  </td>
-
-                                  {/* Action column with Edit & Delete */}
-                                  <td className="p-2 text-center whitespace-nowrap border-b border-slate-100">
-                                    <div className="flex items-center justify-center gap-1.5">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setEditingSubjectConfig({ catId: cat.id, sub: s });
-                                          setEditSubjectName(s.name);
-                                          setEditSubjectCode(currentCode);
-                                          setEditSubjectMaxScore(mx);
-                                        }}
-                                        className="p-1 text-teal-600 hover:text-teal-800 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer"
-                                        title="កែសម្រួលមុខវិជ្ជា"
-                                      >
-                                        <Pencil className="w-3.5 h-3.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => setSubjectToDelete({ catId: cat.id, subId: s.id, subName: s.name })}
-                                        className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                                        title="លុបមុខវិជ្ជា"
-                                      >
-                                        <Trash2 className="w-3.5 h-3.5" />
-                                      </button>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
                     </div>
 
-                    <div className="p-4 bg-slate-50/50 border-t border-slate-100 flex items-center justify-between">
-                      <div>
-                        {hasToast && (
-                          <span className="text-xs font-bold text-emerald-600 flex items-center gap-1.5 animate-pulse">
-                            <CheckCircle className="w-4.5 h-4.5 text-emerald-500 shrink-0" />
-                            បានរក្សាទុកដោយស្វ័យប្រវត្តិ!
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAddingSubjectCatId(cat.id);
-                            setNewSubjectName('');
-                            setNewSubjectMaxScore(50);
-                          }}
-                          className="px-3 py-2 bg-white hover:bg-blue-50/50 text-blue-600 border border-blue-500 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5 text-blue-600" />
-                          បន្ថែមមុខវិជ្ជា
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCategoryToRestore({ catId: cat.id, catName: cat.name })}
-                          className="px-3 py-2 bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-                          title="ស្ដារមុខវិជ្ជាដើមឡើងវិញ"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
-                          ស្ដារមុខវិជ្ជាដើម
-                        </button>
-                      </div>
+                    {/* Two Side-by-Side Tables: Monthly (សម្រាប់ខែ) & Semester (សម្រាប់ឆមាស) */}
+                    <div className="p-4 sm:p-5 grid grid-cols-1 xl:grid-cols-2 gap-5">
+                      {scopePanels.map(panel => {
+                        const currentSubs = panel.subs;
+                        const activeTotalMax = currentSubs
+                          .filter(s => s.isActive !== false)
+                          .reduce((acc, s) => acc + (s.maxScore !== undefined ? s.maxScore : 50), 0);
+                        const activeTotalCoeff = parseFloat((activeTotalMax / 50).toFixed(2));
+                        const hasToast = successToast?.classroomId === cat.id && successToast?.scope === panel.scope;
+
+                        return (
+                          <div key={panel.scope} className="bg-white rounded-xl border border-slate-200/80 shadow-2xs flex flex-col justify-between overflow-hidden">
+                            <div className="p-4 space-y-3">
+                              {/* Sub-table Title + Summary */}
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-xs font-extrabold ${panel.badgeClass}`}>
+                                  {panel.title}
+                                </span>
+                                <span className="text-[11px] font-bold text-slate-600 tabular-nums">
+                                  ពិន្ទុសរុប៖ <strong className="text-slate-900">{activeTotalMax}</strong> · មេគុណ៖ <strong className="text-violet-700">{activeTotalCoeff}</strong>
+                                </span>
+                              </div>
+
+                              {/* Table */}
+                              <div className="max-h-[440px] overflow-x-auto overflow-y-auto border border-slate-100 rounded-xl shadow-2xs">
+                                <table className="w-full text-left text-xs border-collapse">
+                                  <thead>
+                                    <tr className={`${panel.theadClass} text-white font-extrabold select-none sticky top-0 z-10 whitespace-nowrap text-center`}>
+                                      <th className="px-2 py-2 text-center border-r border-b border-white/30 whitespace-nowrap">ល.រ</th>
+                                      <th className="px-2 py-2 text-center border-r border-b border-white/30 whitespace-nowrap">កូដ</th>
+                                      <th className="px-2.5 py-2 text-center border-r border-b border-white/30 whitespace-nowrap">មុខវិជ្ជា</th>
+                                      <th className="px-2 py-2 text-center border-r border-b border-white/30 whitespace-nowrap">ពិន្ទុអតិបរមា</th>
+                                      <th className="px-2 py-2 text-center border-r border-b border-white/30 whitespace-nowrap">មេគុណ</th>
+                                      <th className="px-2 py-2 text-center border-b border-white/30 text-white whitespace-nowrap">សកម្មភាព</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {currentSubs.map((s, idx) => {
+                                      const mx = s.maxScore !== undefined ? s.maxScore : 50;
+                                      const currentCode = s.code || s.id.toUpperCase();
+                                      const isDraggingThis = draggingInfo?.catId === cat.id && draggingInfo?.scope === panel.scope && draggingInfo?.index === idx;
+                                      const isDragOverThis = dragOverInfo?.catId === cat.id && dragOverInfo?.scope === panel.scope && dragOverInfo?.index === idx;
+
+                                      return (
+                                        <tr 
+                                          key={`${panel.scope}-${s.id}`}
+                                          draggable={true}
+                                          onDragStart={(e) => {
+                                            const target = e.target as HTMLElement;
+                                            if (target.closest('input') || target.closest('button')) {
+                                              e.preventDefault();
+                                              return;
+                                            }
+                                            setDraggingInfo({ catId: cat.id, scope: panel.scope, index: idx });
+                                          }}
+                                          onDragOver={(e) => {
+                                            if (draggingInfo && draggingInfo.catId === cat.id && draggingInfo.scope === panel.scope) {
+                                              e.preventDefault();
+                                              if (dragOverInfo?.index !== idx || dragOverInfo?.scope !== panel.scope) {
+                                                setDragOverInfo({ catId: cat.id, scope: panel.scope, index: idx });
+                                              }
+                                            }
+                                          }}
+                                          onDrop={() => {
+                                            if (draggingInfo && draggingInfo.catId === cat.id && draggingInfo.scope === panel.scope) {
+                                              handleDropRow(cat.id, panel.scope, idx);
+                                            }
+                                          }}
+                                          onDragEnd={handleDragEnd}
+                                          className={`border-b border-slate-100 transition-all duration-150 group/row whitespace-nowrap text-slate-800
+                                            ${isDraggingThis ? 'opacity-40 bg-violet-50/20' : ''}
+                                            ${isDragOverThis ? 'bg-violet-50/40 border-y-2 border-violet-200' : 'hover:bg-slate-50/50'}
+                                          `}
+                                        >
+                                          <td className="px-2 py-2 text-center font-bold text-slate-500 font-sans select-none whitespace-nowrap border-r border-b border-slate-100">
+                                            <div className="flex items-center justify-center gap-1">
+                                              <GripVertical className="w-3.5 h-3.5 text-slate-400 group-hover/row:text-violet-500 hover:text-violet-600 transition-colors cursor-grab active:cursor-grabbing shrink-0" />
+                                              <span>{idx + 1}</span>
+                                            </div>
+                                          </td>
+
+                                          <td className="px-2 py-2 text-center font-bold font-mono text-[11px] text-slate-700 whitespace-nowrap border-r border-b border-slate-100" title={currentCode}>
+                                            {currentCode}
+                                          </td>
+
+                                          <td className="px-2.5 py-2 text-left font-bold font-sans whitespace-nowrap border-r border-b border-slate-100" title={s.name}>
+                                            <span className="text-slate-800 font-extrabold">
+                                              {s.name}
+                                            </span>
+                                          </td>
+
+                                          <td className="px-2 py-2 text-center whitespace-nowrap border-r border-b border-slate-100">
+                                            <input
+                                              type="number"
+                                              min="0"
+                                              max="500"
+                                              value={mx === 0 ? '' : mx}
+                                              onChange={e => handleCategoryMaxScoreChange(cat.id, panel.scope, s.id, parseFloat(e.target.value) || 0)}
+                                              className="w-12 text-center font-extrabold text-violet-700 bg-transparent outline-none text-[11px] font-sans focus:ring-0 focus:outline-none tabular-nums"
+                                            />
+                                          </td>
+
+                                          <td className="px-2 py-2 text-center whitespace-nowrap border-r border-b border-slate-100">
+                                            <span className="text-[11px] font-extrabold text-violet-700 select-none font-sans inline-block whitespace-nowrap tabular-nums">
+                                              {`${(mx / 50).toFixed(2).replace(/\.?0+$/, '')}`}
+                                            </span>
+                                          </td>
+
+                                          <td className="px-2 py-2 text-center whitespace-nowrap border-b border-slate-100">
+                                            <div className="flex items-center justify-center gap-1">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setEditingSubjectConfig({ catId: cat.id, scope: panel.scope, sub: s });
+                                                  setEditSubjectName(s.name);
+                                                  setEditSubjectCode(currentCode);
+                                                  setEditSubjectMaxScore(mx);
+                                                }}
+                                                className="p-1 text-teal-600 hover:text-teal-800 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer"
+                                                title="កែសម្រួលមុខវិជ្ជា"
+                                              >
+                                                <Pencil className="w-3.5 h-3.5" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setSubjectToDelete({ catId: cat.id, scope: panel.scope, subId: s.id, subName: s.name })}
+                                                className="p-1 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                                title="លុបមុខវិជ្ជា"
+                                              >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                              </button>
+                                            </div>
+                                          </td>
+                                        </tr>
+                                      );
+                                    })}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+
+                            <div className="px-4 py-3 bg-slate-50/50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                {hasToast && (
+                                  <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1 animate-pulse">
+                                    <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
+                                    បានរក្សាទុកដោយស្វ័យប្រវត្តិ!
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAddingSubjectTarget({ catId: cat.id, scope: panel.scope });
+                                    setNewSubjectName('');
+                                    setNewSubjectCode('');
+                                    setNewSubjectMaxScore(50);
+                                  }}
+                                  className="px-2.5 py-1.5 bg-white hover:bg-blue-50/50 text-blue-600 border border-blue-500 rounded-lg text-[11px] font-extrabold flex items-center gap-1 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                  <Plus className="w-3.5 h-3.5 text-blue-600" />
+                                  បន្ថែមមុខវិជ្ជា
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setCategoryToRestore({ catId: cat.id, scope: panel.scope, catName: `${cat.name} (${panel.title})` })}
+                                  className="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 rounded-lg text-[11px] font-bold flex items-center gap-1 shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                                  title="ស្ដារមុខវិជ្ជាដើមឡើងវិញ"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5 text-rose-600" />
+                                  ស្ដារមុខវិជ្ជាដើម
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 );
@@ -4920,7 +4966,7 @@ export default function StudentManagement({
               <div>
                 <h3 className="text-sm font-extrabold text-slate-800">លុបមុខវិជ្ជា?</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed font-sans">
-                  តើអ្នកពិតជាចង់លុបមុខវិជ្ជា <span className="font-extrabold text-slate-800">«{subjectToDelete.subName}»</span> នេះពីបញ្ជីមែនទេ?
+                  តើអ្នកពិតជាចង់លុបមុខវិជ្ជា <span className="font-extrabold text-slate-800">«{subjectToDelete.subName}»</span> ({subjectToDelete.scope === 'monthly' ? 'សម្រាប់ប្រចាំខែ' : 'សម្រាប់ប្រឡងឆមាស'}) នេះពីបញ្ជីមែនទេ?
                   <br />
                   <span className="text-emerald-600 text-[10px] font-bold block mt-1.5">
                     *ចំណាំ៖ ការលុបនេះនឹងរក្សាទុកដោយស្វ័យប្រវត្តិ។
@@ -4939,7 +4985,7 @@ export default function StudentManagement({
               </button>
               <button
                 type="button"
-                onClick={() => handleDeleteSubject(subjectToDelete.catId, subjectToDelete.subId)}
+                onClick={() => handleDeleteSubject(subjectToDelete.catId, subjectToDelete.scope, subjectToDelete.subId)}
                 className="px-4 py-2 text-xs font-bold text-white bg-rose-500 hover:bg-rose-600 rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 យល់ព្រមលុប
@@ -4960,7 +5006,7 @@ export default function StudentManagement({
               <div>
                 <h3 className="text-sm font-extrabold text-slate-800">ស្ដារមុខវិជ្ជាដើម?</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed font-sans">
-                  តើអ្នកពិតជាចង់ស្ដារបញ្ជីមុខវិជ្ជាដើមសម្រាប់ <span className="font-extrabold text-slate-800">«{categoryToRestore.catName}»</span> ឡើងវិញមែនទេ? មុខវិជ្ជាដែលបានកែសម្រួល ឬបន្ថែមថ្មីទាំងអស់នៅក្នុងកម្រិតថ្នាក់នេះនឹងត្រូវជំនួសដោយមុខវិជ្ជាស្ដង់ដាររបស់ក្រសួងវិញ។
+                  តើអ្នកពិតជាចង់ស្ដារបញ្ជីមុខវិជ្ជាដើមសម្រាប់ <span className="font-extrabold text-slate-800">«{categoryToRestore.catName}»</span> ឡើងវិញមែនទេ? មុខវិជ្ជាដែលបានកែសម្រួល ឬបន្ថែមថ្មីទាំងអស់នៅក្នុងតារាងនេះនឹងត្រូវជំនួសដោយមុខវិជ្ជាស្ដង់ដាររបស់ក្រសួងវិញ។
                   <br />
                   <span className="text-emerald-600 text-[10px] font-bold block mt-1.5">
                     *ចំណាំ៖ ការស្ដារនេះនឹងរក្សាទុកដោយស្វ័យប្រវត្តិ។
@@ -4979,7 +5025,7 @@ export default function StudentManagement({
               </button>
               <button
                 type="button"
-                onClick={() => handleRestoreDefaultSubjects(categoryToRestore.catId)}
+                onClick={() => handleRestoreDefaultSubjects(categoryToRestore.catId, categoryToRestore.scope)}
                 className="px-4 py-2 text-xs font-bold text-white bg-rose-500 hover:bg-rose-600 rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 យល់ព្រមស្ដារ
@@ -4990,7 +5036,7 @@ export default function StudentManagement({
       )}
 
       {/* ADD SUBJECT DIALOG MODAL */}
-      {addingSubjectCatId && (
+      {addingSubjectTarget && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center z-[250] p-4 animate-fade-in">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -4998,11 +5044,16 @@ export default function StudentManagement({
                 <div className="p-1.5 bg-violet-50 text-violet-600 rounded-lg shrink-0">
                   <Plus className="w-4 h-4" />
                 </div>
-                <h3 className="text-sm font-extrabold text-slate-800">បន្ថែមមុខវិជ្ជាថ្មី</h3>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-800">បន្ថែមមុខវិជ្ជាថ្មី</h3>
+                  <p className="text-[11px] font-bold text-slate-500">
+                    {addingSubjectTarget.scope === 'monthly' ? 'សម្រាប់ប្រចាំខែ' : 'សម្រាប់ប្រឡងឆមាស'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                onClick={() => setAddingSubjectCatId(null)}
+                onClick={() => setAddingSubjectTarget(null)}
                 className="text-slate-400 hover:text-slate-600 hover:bg-slate-50 p-1.5 rounded-lg transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -5077,7 +5128,7 @@ export default function StudentManagement({
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setAddingSubjectCatId(null)}
+                onClick={() => setAddingSubjectTarget(null)}
                 className="px-4 py-2 text-xs font-bold text-slate-500 hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
               >
                 បោះបង់
@@ -5085,7 +5136,7 @@ export default function StudentManagement({
               <button
                 type="button"
                 disabled={!newSubjectName.trim() || (parseFloat(newSubjectMaxScore as string) || 0) <= 0}
-                onClick={() => handleAddSubject(addingSubjectCatId)}
+                onClick={() => handleAddSubject(addingSubjectTarget.catId, addingSubjectTarget.scope)}
                 className="px-4 py-2 text-xs font-bold text-white bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-xs transition-colors cursor-pointer"
               >
                 បន្ថែម
@@ -5104,7 +5155,12 @@ export default function StudentManagement({
                 <div className="p-1.5 bg-teal-50 text-teal-600 rounded-lg shrink-0">
                   <Pencil className="w-4 h-4" />
                 </div>
-                <h3 className="text-sm font-extrabold text-slate-800">កែសម្រួលមុខវិជ្ជា</h3>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-800">កែសម្រួលមុខវិជ្ជា</h3>
+                  <p className="text-[11px] font-bold text-slate-500">
+                    {editingSubjectConfig.scope === 'monthly' ? 'សម្រាប់ប្រចាំខែ' : 'សម្រាប់ប្រឡងឆមាស'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"

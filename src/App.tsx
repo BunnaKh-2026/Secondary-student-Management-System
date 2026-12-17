@@ -73,6 +73,8 @@ export default function App() {
 
   // Active tab within the selected classroom detail view
   const [classroomActiveTab, setClassroomActiveTab] = useState<'config' | 'register' | 'tasks' | 'scores' | 'results' | 'attendance'>('register');
+  const [tasksSubTab, setTasksSubTab] = useState<'cleaning' | 'desk_labels' | 'inventory' | 'attendance_sheet'>('cleaning');
+  const [isTasksMenuOpen, setIsTasksMenuOpen] = useState<boolean>(false);
   const [scoreSubTab, setScoreSubTab] = useState<'monthly' | 'semester' | 'annual'>('monthly');
   const [isScoresMenuOpen, setIsScoresMenuOpen] = useState<boolean>(false);
   const [resultsSubTab, setResultsSubTab] = useState<'ranking' | 'honor' | 'study_info' | 'report_card' | 'sikha_karik' | 'subject_stats'>('ranking');
@@ -314,12 +316,12 @@ export default function App() {
       </header>
 
       {/* 1. LEFT SIDEBAR NAVIGATION PANEL (Hidden on Print layout, fully toggleable) */}
-      <aside className={`print:hidden fixed inset-y-0 left-0 z-40 w-48 bg-white border-r border-slate-200 text-slate-800 flex flex-col justify-between transition-transform duration-300 transform pt-[88px] sm:pt-16 ${
-        isSidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      <aside className={`print:hidden fixed inset-y-0 left-0 z-40 w-fit min-w-[148px] bg-white border-r border-slate-200 text-slate-800 flex flex-col justify-between transition-transform duration-300 transform pt-[88px] sm:pt-16 ${
+        isSidebarOpen ? 'translate-x-0 md:sticky md:top-0 md:h-screen md:shrink-0' : '-translate-x-full'
       }`}>
         <div className="flex-1 flex flex-col overflow-y-auto">
           {/* Navigation Items (Khmer Characters corresponding strictly to Requirements) */}
-          <nav className="pl-1.5 pr-2.5 pt-4 pb-4 space-y-0.5 flex-1">
+          <nav className="px-2 pt-3.5 pb-4 space-y-0.5 flex-1">
 
             {!selectedClassroomId && (
               <>
@@ -491,31 +493,45 @@ export default function App() {
                 <div className="space-y-0.5 pt-1">
                   {[
                     { id: 'register', label: 'បញ្ជីឈ្មោះសិស្ស', icon: Users },
-                    { id: 'config', label: 'ព័ត៌មានគ្រូបន្ទុក', icon: Settings },
-                    { id: 'tasks', label: 'ភារកិច្ចគ្រូបន្ទុក', icon: CheckSquare },
+                    { id: 'config', label: 'ព័ត៌មានគ្រូបន្ទុកថ្នាក់', icon: Settings },
+                    { id: 'tasks', label: 'ភារកិច្ចគ្រូបន្ទុកថ្នាក់', icon: CheckSquare },
                     { id: 'attendance', label: 'វត្តមានសិស្ស', icon: Calendar },
                     { id: 'scores', label: 'ស្រង់ពិន្ទុសិស្ស', icon: GraduationCap },
                     { id: 'results', label: 'លទ្ធផលសិក្សា', icon: Award },
                   ].map((subTab) => {
                     const IconComp = subTab.icon;
                     const isActiveSub = classroomActiveTab === subTab.id;
+                    const isTasksItem = subTab.id === 'tasks';
                     const isScoresItem = subTab.id === 'scores';
                     const isResultsItem = subTab.id === 'results';
                     const isAttendanceItem = subTab.id === 'attendance';
-                    const hasChildren = isScoresItem || isResultsItem || isAttendanceItem;
-                    const isExpanded = isScoresItem
-                      ? (isScoresMenuOpen && isActiveSub)
-                      : isResultsItem
-                        ? (isResultsMenuOpen && isActiveSub)
-                        : isAttendanceItem
-                          ? (isAttendanceMenuOpen && isActiveSub)
-                          : false;
+                    const hasChildren = isTasksItem || isScoresItem || isResultsItem || isAttendanceItem;
+                    const isExpanded = isTasksItem
+                      ? (isTasksMenuOpen && isActiveSub)
+                      : isScoresItem
+                        ? (isScoresMenuOpen && isActiveSub)
+                        : isResultsItem
+                          ? (isResultsMenuOpen && isActiveSub)
+                          : isAttendanceItem
+                            ? (isAttendanceMenuOpen && isActiveSub)
+                            : false;
 
                     return (
                       <div key={subTab.id} className="space-y-0.5">
                         <button
                           onClick={() => {
-                            if (isScoresItem) {
+                            if (isTasksItem) {
+                              setIsScoresMenuOpen(false);
+                              setIsResultsMenuOpen(false);
+                              setIsAttendanceMenuOpen(false);
+                              if (classroomActiveTab === 'tasks') {
+                                setIsTasksMenuOpen(prev => !prev);
+                              } else {
+                                setClassroomActiveTab('tasks');
+                                setIsTasksMenuOpen(true);
+                              }
+                            } else if (isScoresItem) {
+                              setIsTasksMenuOpen(false);
                               setIsResultsMenuOpen(false);
                               setIsAttendanceMenuOpen(false);
                               if (classroomActiveTab === 'scores') {
@@ -525,6 +541,7 @@ export default function App() {
                                 setIsScoresMenuOpen(true);
                               }
                             } else if (isResultsItem) {
+                              setIsTasksMenuOpen(false);
                               setIsScoresMenuOpen(false);
                               setIsAttendanceMenuOpen(false);
                               if (classroomActiveTab === 'results') {
@@ -534,6 +551,7 @@ export default function App() {
                                 setIsResultsMenuOpen(true);
                               }
                             } else if (isAttendanceItem) {
+                              setIsTasksMenuOpen(false);
                               setIsScoresMenuOpen(false);
                               setIsResultsMenuOpen(false);
                               if (classroomActiveTab === 'attendance') {
@@ -544,6 +562,7 @@ export default function App() {
                               }
                             } else {
                               setClassroomActiveTab(subTab.id as any);
+                              setIsTasksMenuOpen(false);
                               setIsScoresMenuOpen(false);
                               setIsResultsMenuOpen(false);
                               setIsAttendanceMenuOpen(false);
@@ -557,7 +576,7 @@ export default function App() {
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <IconComp className={`w-4 h-4 shrink-0 ${isActiveSub ? 'text-white' : 'text-slate-400'}`} />
-                            <span className="truncate">{subTab.label}</span>
+                            <span>{subTab.label}</span>
                           </div>
                           {hasChildren && (
                             isExpanded
@@ -565,6 +584,39 @@ export default function App() {
                               : <ChevronRight className={`w-3.5 h-3.5 shrink-0 ${isActiveSub ? 'text-white/90' : 'text-slate-400'}`} />
                           )}
                         </button>
+
+                        {isTasksItem && isActiveSub && isTasksMenuOpen && (
+                          <div className="ml-3 pl-2 border-l-2 border-teal-200/80 space-y-0.5 py-0.5">
+                            {[
+                              { id: 'cleaning', label: 'វេនសម្អាត' },
+                              { id: 'desk_labels', label: 'ស្លាកឈ្មោះបិទតុ' },
+                              { id: 'inventory', label: 'បញ្ជីសារពើភ័ណ្ឌ' },
+                              { id: 'attendance_sheet', label: 'បញ្ជីតាមដានវត្តមាន' },
+                            ].map(child => {
+                              const isChildActive = classroomActiveTab === 'tasks' && tasksSubTab === child.id;
+                              return (
+                                <button
+                                  key={child.id}
+                                  onClick={() => {
+                                    setClassroomActiveTab('tasks');
+                                    setTasksSubTab(child.id as any);
+                                    if (window.innerWidth < 768) {
+                                      setIsSidebarOpen(false);
+                                    }
+                                  }}
+                                  className={`w-full text-left px-2 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                                    isChildActive
+                                      ? 'bg-teal-50 text-teal-700 font-extrabold shadow-2xs'
+                                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${isChildActive ? 'bg-teal-600' : 'bg-slate-300'}`} />
+                                  <span>{child.label}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
 
                         {isAttendanceItem && isActiveSub && isAttendanceMenuOpen && (
                           <div className="ml-3 pl-2 border-l-2 border-teal-200/80 space-y-0.5 py-0.5">
@@ -677,8 +729,8 @@ export default function App() {
 
       {/* 2. MAIN APP CONTAINER WRAPPER */}
       <div className={`flex-1 flex flex-col pt-[88px] sm:pt-16 print:pt-0 print:pl-0 transition-all duration-300 focus:outline-none min-w-0 max-w-full overflow-hidden print:overflow-visible ${
-        isSidebarOpen ? 'md:pl-48' : 'md:pl-0'
-      } ${(activeTab === 'teachers' || activeTab === 'students') ? 'h-full overflow-hidden' : ''}`}>
+        (activeTab === 'teachers' || activeTab === 'students') ? 'h-full overflow-hidden' : ''
+      }`}>
         
         {/* MAIN BODY CORE CONTENT SECTION */}
         <main className={`flex-1 p-4 md:p-8 outline-none print:p-0 print:m-0 min-w-0 max-w-full ${
@@ -709,6 +761,8 @@ export default function App() {
                 onUpdateStudents={handleUpdateStudents}
                 activeTab={classroomActiveTab}
                 onActiveTabChange={setClassroomActiveTab}
+                tasksSubTab={tasksSubTab}
+                onTasksSubTabChange={setTasksSubTab}
                 scoreSubTab={scoreSubTab}
                 onScoreSubTabChange={setScoreSubTab}
                 resultsSubTab={resultsSubTab}
@@ -764,6 +818,7 @@ export default function App() {
                     onSelectClassroom={(classId) => {
                       setSelectedClassroomId(classId);
                       setClassroomActiveTab('register');
+                      setIsTasksMenuOpen(false);
                       setIsScoresMenuOpen(false);
                       setIsResultsMenuOpen(false);
                       setIsAttendanceMenuOpen(false);

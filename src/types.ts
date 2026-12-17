@@ -60,6 +60,24 @@ export interface SubjectConfig {
   maxScore?: number;
 }
 
+export interface CleaningScheduleDay {
+  day: string;
+  groupName: string;
+  leaderId?: string;
+  studentIds: string[];
+  tasks?: string;
+}
+
+export interface ClassroomInventoryItem {
+  id: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  goodCount: number;
+  damagedCount: number;
+  notes?: string;
+}
+
 export interface PreStartConfig {
   classroomId: string;
   homeTeacherName: string;
@@ -69,7 +87,10 @@ export interface PreStartConfig {
   semester1AttendanceMonths?: string[]; // Attendance months order for Sem 1
   semester2AttendanceMonths?: string[]; // Attendance months order for Sem 2
   activeMonthsForAverage: string[]; // Which months' scores determine the semester average, e.g. ["វិច្ឆិកា", "ធ្នូ", "មករា", "កុម្ភៈ", "មីនា"]
-  subjects: SubjectConfig[];
+  subjects: SubjectConfig[]; // Monthly subjects configuration (សម្រាប់ខែ)
+  semesterSubjects?: SubjectConfig[]; // Semester exam subjects configuration (សម្រាប់ឆមាស)
+  cleaningRoster?: CleaningScheduleDay[];
+  inventoryItems?: ClassroomInventoryItem[];
 }
 
 export interface Student {

@@ -321,14 +321,22 @@ export function getSystemState(): SystemState {
 
       // Always strip excluded subjects per grade (e.g. សរសេរតាមអាន & តែងសេចក្ដី for Grade 10)
       classrooms = classrooms.map(c => {
-        if (!c.preStartConfig?.subjects) return c;
-        const filteredSubs = c.preStartConfig.subjects.filter(sub => !isSubjectExcludedForGrade(c.grade, sub.name, sub.id));
-        if (filteredSubs.length === c.preStartConfig.subjects.length) return c;
+        if (!c.preStartConfig) return c;
+        const origSubs = c.preStartConfig.subjects || [];
+        const filteredSubs = origSubs.filter(sub => !isSubjectExcludedForGrade(c.grade, sub.name, sub.id));
+        const origSemSubs = c.preStartConfig.semesterSubjects;
+        const filteredSemSubs = origSemSubs
+          ? origSemSubs.filter(sub => !isSubjectExcludedForGrade(c.grade, sub.name, sub.id))
+          : undefined;
+        const subsChanged = filteredSubs.length !== origSubs.length;
+        const semSubsChanged = Boolean(origSemSubs && filteredSemSubs && filteredSemSubs.length !== origSemSubs.length);
+        if (!subsChanged && !semSubsChanged) return c;
         return {
           ...c,
           preStartConfig: {
             ...c.preStartConfig,
             subjects: filteredSubs,
+            ...(filteredSemSubs !== undefined ? { semesterSubjects: filteredSemSubs } : {}),
           },
         };
       });
